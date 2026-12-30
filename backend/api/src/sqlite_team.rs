@@ -70,14 +70,54 @@ async fn create(
     let id = Uuid::new_v4().to_string();
     let login = req
         .login_id
-        .or(req.email.clone())
-        .unwrap_or_else(|| req.name.to_lowercase().replace(' ', "."));
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            req.email
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| req.name.trim().to_lowercase().replace(' ', "."));
     if req.name.trim().is_empty() || login.trim().is_empty() || req.password.trim().is_empty() {
         return Err(bad("Name, login ID and password required"));
     }
+    let email = req
+        .email
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("{id}@localhost"));
     let role_upper = req.role.to_uppercase();
     let hash = hash_password(req.password.trim()).map_err(AppError::Internal)?;
-    let row=sqlx::query(&format!("INSERT INTO users(id,restaurant_id,name,role,email,login_id,pin_hash,phone,shift,assigned_section,monthly_salary_paise,payroll_cycle_start_day,permissions) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING {COLUMNS}")).bind(&id).bind(&rid).bind(req.name.trim()).bind(&role_upper).bind(req.email.unwrap_or_else(||format!("{id}@localhost"))).bind(login.trim()).bind(hash).bind(req.phone).bind(req.shift).bind(req.assigned_section).bind(req.monthly_salary_paise.unwrap_or(0)).bind(req.payroll_cycle_start_day.unwrap_or(1)).bind(json!(req.permissions.unwrap_or_default()).to_string()).fetch_one(&s.pool).await?;
+    let row = sqlx::query(&format!("INSERT INTO users(id,restaurant_id,name,role,email,login_id,pin_hash,phone,shift,assigned_section,monthly_salary_paise,payroll_cycle_start_day,permissions) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING {COLUMNS}"))
+        .bind(&id)
+        .bind(&rid)
+        .bind(req.name.trim())
+        .bind(&role_upper)
+        .bind(&email)
+        .bind(login.trim())
+        .bind(hash)
+        .bind(req.phone)
+        .bind(req.shift)
+        .bind(req.assigned_section)
+        .bind(req.monthly_salary_paise.unwrap_or(0))
+        .bind(req.payroll_cycle_start_day.unwrap_or(1))
+        .bind(json!(req.permissions.unwrap_or_default()).to_string())
+        .fetch_one(&s.pool)
+        .await
+        .map_err(|err| {
+            let msg = err.to_string();
+            if msg.contains("UNIQUE constraint failed") {
+                AppError::Conflict("A staff account with this login ID or email already exists.".into())
+            } else {
+                AppError::Database(err)
+            }
+        })?;
     log_activity(
         &s.pool,
         &rid,

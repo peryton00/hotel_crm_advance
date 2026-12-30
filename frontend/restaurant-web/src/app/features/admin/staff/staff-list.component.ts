@@ -4287,7 +4287,7 @@ export class StaffListComponent {
       login_id: this.staffForm.loginId.trim(),
       password: this.staffForm.password.trim(),
       phone: this.staffForm.phone?.trim() || '+919000000000',
-      email: this.staffForm.email?.trim() || '',
+      email: this.staffForm.email?.trim() || undefined,
       shift: this.staffForm.shift || 'General Shift',
       assigned_section: this.staffForm.assignedSection || 'Main Dining Floor',
       monthly_salary_paise: (this.staffForm.monthlySalary || 15000) * 100,
@@ -4304,7 +4304,7 @@ export class StaffListComponent {
           role: payload.role,
           loginId: payload.login_id,
           phone: payload.phone,
-          email: payload.email,
+          email: created.email || payload.email || '',
           shift: payload.shift,
           assignedSection: payload.assigned_section,
           status: 'ACTIVE',
@@ -4322,26 +4322,11 @@ export class StaffListComponent {
       },
       error: (err) => {
         this.isSubmitting = false;
-        const newStaff: StaffMember = {
-          id: `stf-${Date.now()}`,
-          name: payload.name,
-          role: payload.role,
-          loginId: payload.login_id,
-          phone: payload.phone,
-          email: payload.email,
-          shift: payload.shift,
-          assignedSection: payload.assigned_section,
-          status: 'ACTIVE',
-          monthlySalary: this.staffForm.monthlySalary || 15000,
-          payrollCycleStartDay: payload.payroll_cycle_start_day,
-          permissions: payload.permissions,
-        };
-        const list = [...this.staff(), newStaff];
-        this.staff.set(list);
-        this.toastService.success(
-          `Staff member ${newStaff.name} created! (ID: ${newStaff.loginId})`,
-        );
-        this.showAddModal = false;
+        const msg =
+          err?.error?.error?.message ||
+          err?.error?.message ||
+          'Could not create staff account. Please check details and try again.';
+        this.toastService.error(msg);
       },
     });
   }
