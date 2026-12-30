@@ -1,13 +1,13 @@
 # Build Stage
 FROM rust:1.99-bookworm AS builder
 
-# Build from the repository root with -f backend/api/Dockerfile.
+# Build from backend/api (Render Root Directory = backend/api, or `docker build backend/api`).
 WORKDIR /usr/src/app/backend/api
-COPY backend/api/Cargo.toml backend/api/Cargo.lock ./
-COPY backend/api/src ./src
-COPY backend/api/migrations_local ./migrations_local
-COPY backend/api/migrations_cloud ./migrations_cloud
-COPY backend/api/migrations_sqlite ./migrations_sqlite
+COPY Cargo.toml Cargo.lock ./
+COPY src ./src
+COPY migrations_local ./migrations_local
+COPY migrations_cloud ./migrations_cloud
+COPY migrations_sqlite ./migrations_sqlite
 
 # Build release binary
 RUN cargo build --release --locked --bins
