@@ -154,12 +154,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   if (!res.ok) {
-    const msg =
-      json?.error ||
+    const rawErr =
+      (typeof json?.error === 'string' ? json.error : json?.error?.message) ||
       json?.message ||
       json?.data?.message ||
       `Request failed (${res.status})`;
-    throw new Error(msg);
+    throw new Error(String(rawErr));
   }
 
   return (json && typeof json === 'object' && 'data' in json ? json.data : json) as T;
