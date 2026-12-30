@@ -6,7 +6,7 @@ import { SoundService } from '../../../core/services/sound.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { Order, OrderItem, OrderStatus } from '../../../core/models/order.model';
 
-type KdsFilter = 'ALL' | 'PENDING' | 'PREPARING' | 'READY';
+type KdsFilter = 'ALL' | 'STARTED' | 'READY';
 
 @Component({
   selector: 'app-kds-board',
@@ -123,16 +123,22 @@ type KdsFilter = 'ALL' | 'PENDING' | 'PREPARING' | 'READY';
               </ul>
 
               <footer class="kot-footer">
-                <button
-                  type="button"
-                  class="kot-bump-btn"
-                  [class.bump-ready]="order.status === 'PREPARING'"
-                  [class.bump-serve]="order.status === 'READY'"
-                  (click)="bumpOrder(order)"
-                >
-                  <span>{{ nextActionLabel(order.status) }}</span>
-                  <i class="ph ph-arrow-right"></i>
-                </button>
+                @if (order.status === 'READY') {
+                  <div class="kot-ready-banner">
+                    <i class="ph ph-check-circle"></i>
+                    <span>Ready</span>
+                  </div>
+                } @else {
+                  <button
+                    type="button"
+                    class="kot-bump-btn"
+                    [class.bump-ready]="order.status === 'PREPARING'"
+                    (click)="bumpOrder(order)"
+                  >
+                    <span>{{ nextActionLabel(order.status) }}</span>
+                    <i class="ph ph-arrow-right"></i>
+                  </button>
+                }
               </footer>
             </article>
           }
@@ -488,11 +494,20 @@ type KdsFilter = 'ALL' | 'PENDING' | 'PREPARING' | 'READY';
           background: var(--color-crimson);
           color: #ffffff;
         }
+      }
 
-        &.bump-serve {
-          background: var(--color-gold);
-          color: #121212;
-        }
+      .kot-ready-banner {
+        width: 100%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        padding: 0.6rem 1rem;
+        border-radius: 0.55rem;
+        background: rgba(22, 163, 74, 0.14);
+        color: #15803d;
+        font-size: 0.85rem;
+        font-weight: 700;
       }
 
       @media (prefers-reduced-motion: reduce) {
@@ -517,9 +532,8 @@ export class KdsBoardComponent {
   private readonly nowTick = signal<number>(Date.now());
 
   readonly filterTabs: { key: KdsFilter; label: string }[] = [
-    { key: 'ALL', label: 'All Active' },
-    { key: 'PENDING', label: 'New / Accepted' },
-    { key: 'PREPARING', label: 'Preparing' },
+    { key: 'ALL', label: 'All' },
+    { key: 'STARTED', label: 'Started' },
     { key: 'READY', label: 'Ready' },
   ];
 
@@ -542,10 +556,10 @@ export class KdsBoardComponent {
     const filter = this.activeFilter();
     const list = this.activeKitchenOrders();
     if (filter === 'ALL') return list;
-    if (filter === 'PENDING') {
-      return list.filter((o) => o.status === 'PENDING' || o.status === 'ACCEPTED');
+    if (filter === 'STARTED') {
+      return list.filter((o) => o.status === 'PREPARING');
     }
-    return list.filter((o) => o.status === filter);
+    return list.filter((o) => o.status === 'READY');
   });
 
   constructor() {
@@ -556,10 +570,10 @@ export class KdsBoardComponent {
   tabCount(key: KdsFilter): number {
     const list = this.activeKitchenOrders();
     if (key === 'ALL') return list.length;
-    if (key === 'PENDING') {
-      return list.filter((o) => o.status === 'PENDING' || o.status === 'ACCEPTED').length;
+    if (key === 'STARTED') {
+      return list.filter((o) => o.status === 'PREPARING').length;
     }
-    return list.filter((o) => o.status === key).length;
+    return list.filter((o) => o.status === 'READY').length;
   }
 
   elapsedMinutes(createdAt: string): number {
@@ -587,11 +601,10 @@ export class KdsBoardComponent {
   statusLabel(status: OrderStatus): string {
     switch (status) {
       case 'PENDING':
-        return 'New';
       case 'ACCEPTED':
-        return 'Queued';
+        return 'New';
       case 'PREPARING':
-        return 'Preparing';
+        return 'Started';
       case 'READY':
         return 'Ready';
       default:
@@ -600,33 +613,11 @@ export class KdsBoardComponent {
   }
 
   nextStatus(status: OrderStatus): OrderStatus {
-    switch (status) {
-      case 'PENDING':
-        return 'ACCEPTED';
-      case 'ACCEPTED':
-        return 'PREPARING';
-      case 'PREPARING':
-        return 'READY';
-      case 'READY':
-        return 'SERVED';
-      default:
-        return 'SERVED';
-    }
+    return status === 'PREPARING' ? 'READY' : 'PREPARING';
   }
 
   nextActionLabel(status: OrderStatus): string {
-    switch (status) {
-      case 'PENDING':
-        return 'Accept Ticket';
-      case 'ACCEPTED':
-        return 'Start Preparing';
-      case 'PREPARING':
-        return 'Mark Ready';
-      case 'READY':
-        return 'Mark Served';
-      default:
-        return 'Advance';
-    }
+    return status === 'PREPARING' ? 'Ready' : 'Started';
   }
 
   bumpOrder(order: Order): void {

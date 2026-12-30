@@ -350,16 +350,16 @@ export class AdminAuthService {
 
     switch (role) {
       case 'MANAGER':
-        // Managers manage floor operations, but CANNOT manage staff credentials or reset system settings
-        return segment !== 'staff' && segment !== 'settings';
+        // Managers manage floor operations, but CANNOT manage staff credentials, settings, or KDS
+        return segment !== 'staff' && segment !== 'settings' && segment !== 'kds';
 
       case 'CASHIER':
         // Cashiers handle billing, settlement, invoices, and table payments
-        return ['billing', 'orders', 'kds', 'customers', 'tables'].includes(segment);
+        return ['billing', 'orders', 'customers', 'tables'].includes(segment);
 
       case 'CAPTAIN':
         // Floor captains manage table dining, customer orders, and table bookings
-        return ['orders', 'kds', 'tables', 'reservations', 'menu'].includes(segment);
+        return ['orders', 'tables', 'reservations', 'menu'].includes(segment);
 
       case 'EXECUTIVE_CHEF':
       case 'CHEF':
@@ -368,8 +368,10 @@ export class AdminAuthService {
         // Kitchen staff handle live orders (KDS), dishes availability, and ingredient inventory
         return ['orders', 'kds', 'menu', 'inventory'].includes(segment);
 
-      case 'SERVICE_CREW':
       case 'BEVERAGE_SPECIALIST':
+        return ['orders', 'kds', 'tables'].includes(segment);
+
+      case 'SERVICE_CREW':
         return ['orders', 'tables'].includes(segment);
 
       case 'STAFF':

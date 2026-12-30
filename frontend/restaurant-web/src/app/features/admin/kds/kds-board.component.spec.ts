@@ -5,11 +5,13 @@ import { Order } from '../../../core/models/order.model';
 describe('KdsBoardComponent helpers', () => {
   const kds = KdsBoardComponent.prototype;
 
-  it('advances kitchen statuses in order', () => {
-    expect(kds.nextStatus('PENDING')).toBe('ACCEPTED');
+  it('uses only two KDS actions: Started (PREPARING) and Ready (READY)', () => {
+    expect(kds.nextStatus('PENDING')).toBe('PREPARING');
     expect(kds.nextStatus('ACCEPTED')).toBe('PREPARING');
     expect(kds.nextStatus('PREPARING')).toBe('READY');
-    expect(kds.nextStatus('READY')).toBe('SERVED');
+    expect(kds.nextActionLabel('PENDING')).toBe('Started');
+    expect(kds.nextActionLabel('ACCEPTED')).toBe('Started');
+    expect(kds.nextActionLabel('PREPARING')).toBe('Ready');
   });
 
   it('formats dine-in and takeaway source labels', () => {

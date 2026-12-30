@@ -111,7 +111,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'pos:discounts:apply',
     'pos:orders:void',
     'kitchen:kot:fire',
-    'kitchen:kds:view',
     'menu:items:edit',
     'menu:availability:toggle',
     'inventory:view',
