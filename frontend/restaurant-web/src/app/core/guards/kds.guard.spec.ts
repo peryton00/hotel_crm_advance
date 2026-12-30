@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, UrlTree } from '@angular/router';
+import { provideRouter, Router, UrlTree } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
+import { routes } from '../../app.routes';
 import { AdminAuthService } from '../services/admin-auth.service';
 import { ToastService } from '../services/toast.service';
 import { desktopOnlyMatchGuard, kdsGuard, kdsLoginGuard } from './kds.guard';
@@ -70,5 +71,13 @@ describe('KDS route guards', () => {
     const { router } = setup(true, true);
     const res = TestBed.runInInjectionContext(() => kdsLoginGuard({} as any, {} as any));
     expect(router.serializeUrl(res as UrlTree)).toBe('/kds');
+  });
+
+  it('app routes validate cleanly without NG04014 redirectTo+canMatch conflicts', () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes)],
+    });
+    const router = TestBed.inject(Router);
+    expect(router.config.length).toBeGreaterThan(0);
   });
 });

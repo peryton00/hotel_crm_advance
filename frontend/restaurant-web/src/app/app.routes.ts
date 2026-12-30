@@ -182,13 +182,11 @@ export const routes: Routes = [
   // Legacy customer routes redirect to admin (or KDS login in browser)
   {
     path: 'menu/:restaurantSlug',
-    canMatch: [desktopOnlyMatchGuard],
-    redirectTo: 'admin',
+    redirectTo: () => resolveFallbackEntry(),
   },
   {
     path: 'menu/:restaurantSlug/**',
-    canMatch: [desktopOnlyMatchGuard],
-    redirectTo: 'admin',
+    redirectTo: () => resolveFallbackEntry(),
   },
 
   // Catch-all Fallback
