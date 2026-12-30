@@ -1875,6 +1875,7 @@ async fn order_status(
     sqlx::query("INSERT INTO sync_outbox(event_id,aggregate_type,aggregate_id,event_type,payload,idempotency_key) VALUES(?,'order',?,'ORDER_STATUS_UPDATED',?,?)").bind(&event).bind(&id).bind(json!({"to_status":status.to_lowercase()}).to_string()).bind(&event).execute(&mut *tx).await?;
     let order = snapshot(&mut tx, &rid, &id).await?;
     tx.commit().await?;
+    crate::ws::broadcast_new_order(&order);
     ok(order)
 }
 

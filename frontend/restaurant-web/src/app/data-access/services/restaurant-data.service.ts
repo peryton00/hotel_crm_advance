@@ -3272,20 +3272,33 @@ export class RestaurantDataService {
 
           // Distinct tickets can have the same table, items and total.
           const newOrders = mappedOrders.filter((m: Order) => !currentIds.has(m.id));
-          if (newOrders.length > 0) {
+          const currentById = new Map(currentOrders.map((o) => [o.id, o]));
+          const hasStateChange = mappedOrders.some((m: Order) => {
+            const existing = currentById.get(m.id);
+            return (
+              existing &&
+              (existing.status !== m.status ||
+                existing.paymentStatus !== m.paymentStatus ||
+                (existing.items?.length || 0) !== (m.items?.length || 0))
+            );
+          });
+
+          if (newOrders.length > 0 || hasStateChange) {
             if (newOrders.some((m: Order) => m.customerPhone)) this.loadCustomers();
             const merged = this.mergeOrders(currentOrders, mappedOrders, false);
             this.orders.set(merged);
             this.saveLocal('orders', merged);
 
-            // Trigger notification sound and liveOrderEvent for the latest new order
-            const newest = newOrders[0];
-            this.liveOrderEvent.set({
-              type: 'ORDER_CREATED',
-              order: newest,
-              timestamp: Date.now(),
-            });
-            this.soundService?.playOrderArrivalSound();
+            if (newOrders.length > 0) {
+              // Trigger notification sound and liveOrderEvent for the latest new order
+              const newest = newOrders[0];
+              this.liveOrderEvent.set({
+                type: 'ORDER_CREATED',
+                order: newest,
+                timestamp: Date.now(),
+              });
+              this.soundService?.playOrderArrivalSound();
+            }
           }
         },
         error: () => {
