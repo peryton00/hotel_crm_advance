@@ -2060,69 +2060,68 @@ interface WhatsAppOutboxSummary {
                 </div>
 
                 <div class="kds-steps-grid" role="list">
-                  <div class="kds-step-box tone-blue" role="listitem">
-                    <div class="kds-step-head">
-                      <div class="kds-row-icon icon-blue">
-                        <i class="ph ph-wifi-high"></i>
+                  <div class="kds-step-box tone-slate" role="listitem">
+                    <div class="kds-step-badge">01</div>
+                    <div class="kds-step-body">
+                      <div class="kds-step-head">
+                        <h3 class="kds-step-heading">Join Same Wi-Fi</h3>
+                        <i class="ph ph-wifi-high kds-step-glyph"></i>
                       </div>
-                      <span class="kds-step-pill">STEP 01</span>
+                      <p class="kds-step-copy">
+                        Connect the kitchen tablet or PC to the same local network as this till.
+                      </p>
                     </div>
-                    <h3 class="kds-step-heading">Join Same Wi-Fi / LAN</h3>
-                    <p class="kds-step-copy">
-                      Connect the kitchen PC or tablet to the same local network as this till.
-                    </p>
                   </div>
 
-                  <div class="kds-step-box tone-amber" role="listitem">
-                    <div class="kds-step-head">
-                      <div class="kds-row-icon icon-amber">
-                        <i class="ph ph-chef-hat"></i>
+                  <div class="kds-step-box tone-gold" role="listitem">
+                    <div class="kds-step-badge">02</div>
+                    <div class="kds-step-body">
+                      <div class="kds-step-head">
+                        <h3 class="kds-step-heading">Open &amp; Sign In</h3>
+                        <i class="ph ph-chef-hat kds-step-glyph"></i>
                       </div>
-                      <span class="kds-step-pill">STEP 02</span>
+                      <p class="kds-step-copy">
+                        Open the LAN URL above in Chrome or Edge and sign in as
+                        <strong>Head Chef (KDS)</strong>.
+                      </p>
                     </div>
-                    <h3 class="kds-step-heading">Open KDS &amp; Sign In</h3>
-                    <p class="kds-step-copy">
-                      Open Chrome/Edge on the 2nd screen, visit <code>{{ lanKdsUrl() }}</code
-                      >, and sign in as <strong>Head Chef (KDS)</strong>.
-                    </p>
                   </div>
 
-                  <div class="kds-step-box tone-green" role="listitem">
-                    <div class="kds-step-head">
-                      <div class="kds-row-icon icon-green">
-                        <i class="ph ph-rocket-launch"></i>
+                  <div class="kds-step-box tone-sage" role="listitem">
+                    <div class="kds-step-badge">03</div>
+                    <div class="kds-step-body">
+                      <div class="kds-step-head">
+                        <h3 class="kds-step-heading">Auto-Open on Boot</h3>
+                        <i class="ph ph-rocket-launch kds-step-glyph"></i>
                       </div>
-                      <span class="kds-step-pill">STEP 03</span>
+                      <p class="kds-step-copy">
+                        Set the URL under Chrome/Edge
+                        <strong>On Startup &rarr; Open a specific page</strong> (or
+                        <strong>Install App</strong>).
+                      </p>
                     </div>
-                    <h3 class="kds-step-heading">Auto-Open on Restart</h3>
-                    <p class="kds-step-copy">
-                      Set this URL under Chrome/Edge
-                      <strong>On Startup &rarr; Open a specific page</strong> (or pin via
-                      <strong>Install App</strong>).
-                    </p>
                   </div>
 
-                  <div class="kds-step-box tone-crimson" role="listitem">
-                    <div class="kds-step-head">
-                      <div class="kds-row-icon icon-crimson">
-                        <i class="ph ph-shield-check"></i>
+                  <div class="kds-step-box tone-ember" role="listitem">
+                    <div class="kds-step-badge">04</div>
+                    <div class="kds-step-body">
+                      <div class="kds-step-head">
+                        <h3 class="kds-step-heading">Allow Port 3000</h3>
+                        <button
+                          type="button"
+                          class="kds-mini-copy-btn"
+                          (click)="copyFirewallCommand()"
+                          title="Copy PowerShell firewall rule"
+                        >
+                          <i class="ph ph-terminal-window"></i>
+                          <span>Copy Rule</span>
+                        </button>
                       </div>
-                      <span class="kds-step-pill">STEP 04</span>
+                      <p class="kds-step-copy">
+                        One-time on this till: allow TCP port <code>3000</code> on your
+                        <strong>Private</strong> firewall profile.
+                      </p>
                     </div>
-                    <h3 class="kds-step-heading">Allow Port 3000</h3>
-                    <p class="kds-step-copy">
-                      One-time on this till: permit inbound TCP port <code>3000</code> on your
-                      <strong>Private</strong> firewall profile.
-                    </p>
-                    <button
-                      type="button"
-                      class="kds-mini-copy-btn"
-                      (click)="copyFirewallCommand()"
-                      title="Copy PowerShell firewall rule"
-                    >
-                      <i class="ph ph-terminal-window"></i>
-                      <span>Copy Firewall Rule</span>
-                    </button>
                   </div>
                 </div>
               </div>
@@ -5560,16 +5559,19 @@ interface WhatsAppOutboxSummary {
 
           .kds-steps-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-            gap: 0.9rem;
-            align-items: stretch;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.85rem;
+
+            @media (max-width: 720px) {
+              grid-template-columns: 1fr;
+            }
           }
 
           .kds-step-box {
             display: flex;
-            flex-direction: column;
-            gap: 0.5rem;
-            padding: 1rem;
+            align-items: flex-start;
+            gap: 0.85rem;
+            padding: 0.95rem 1.05rem;
             border-radius: 0.9rem;
             border: 1px solid var(--color-border);
             transition:
@@ -5577,49 +5579,76 @@ interface WhatsAppOutboxSummary {
               box-shadow 160ms ease;
 
             &:hover {
-              transform: translateY(-2px);
-              box-shadow: 0 8px 20px rgba(18, 18, 18, 0.06);
+              transform: translateY(-1px);
+              box-shadow: 0 6px 16px rgba(18, 18, 18, 0.05);
             }
 
-            &.tone-blue {
-              background: rgba(37, 99, 235, 0.06);
-              border-color: rgba(37, 99, 235, 0.22);
-
-              .kds-step-pill {
-                background: rgba(37, 99, 235, 0.14);
-                color: #1d4ed8;
+            &.tone-slate {
+              background: rgba(100, 116, 139, 0.07);
+              border-color: rgba(100, 116, 139, 0.2);
+              .kds-step-badge {
+                background: rgba(100, 116, 139, 0.16);
+                color: #334155;
+              }
+              .kds-step-glyph {
+                color: #475569;
               }
             }
 
-            &.tone-amber {
+            &.tone-gold {
               background: rgba(212, 175, 55, 0.1);
-              border-color: rgba(212, 175, 55, 0.35);
-
-              .kds-step-pill {
+              border-color: rgba(212, 175, 55, 0.3);
+              .kds-step-badge {
                 background: rgba(212, 175, 55, 0.22);
-                color: #92400e;
+                color: #854d0e;
+              }
+              .kds-step-glyph {
+                color: #a16207;
               }
             }
 
-            &.tone-green {
+            &.tone-sage {
               background: rgba(22, 163, 74, 0.07);
-              border-color: rgba(22, 163, 74, 0.25);
-
-              .kds-step-pill {
-                background: rgba(22, 163, 74, 0.15);
+              border-color: rgba(22, 163, 74, 0.22);
+              .kds-step-badge {
+                background: rgba(22, 163, 74, 0.16);
+                color: #166534;
+              }
+              .kds-step-glyph {
                 color: #15803d;
               }
             }
 
-            &.tone-crimson {
+            &.tone-ember {
               background: rgba(194, 24, 7, 0.06);
-              border-color: rgba(194, 24, 7, 0.24);
-
-              .kds-step-pill {
+              border-color: rgba(194, 24, 7, 0.22);
+              .kds-step-badge {
                 background: rgba(194, 24, 7, 0.14);
                 color: var(--color-crimson);
               }
             }
+          }
+
+          .kds-step-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            width: 2rem;
+            height: 2rem;
+            border-radius: 0.6rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.78rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+          }
+
+          .kds-step-body {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
           }
 
           .kds-step-head {
@@ -5627,49 +5656,16 @@ interface WhatsAppOutboxSummary {
             align-items: center;
             justify-content: space-between;
             gap: 0.5rem;
-            margin-bottom: 0.15rem;
           }
 
-          .kds-step-pill {
-            padding: 0.18rem 0.5rem;
-            border-radius: 999px;
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            font-size: 0.66rem;
-            font-weight: 800;
-            letter-spacing: 0.05em;
-          }
-
-          .kds-row-icon {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-            width: 2.15rem;
-            height: 2.15rem;
-            border-radius: 0.6rem;
+          .kds-step-glyph {
             font-size: 1.05rem;
-
-            &.icon-blue {
-              background: rgba(37, 99, 235, 0.14);
-              color: #2563eb;
-            }
-            &.icon-amber {
-              background: rgba(212, 175, 55, 0.22);
-              color: #b45309;
-            }
-            &.icon-green {
-              background: rgba(22, 163, 74, 0.16);
-              color: #15803d;
-            }
-            &.icon-crimson {
-              background: rgba(194, 24, 7, 0.14);
-              color: var(--color-crimson);
-            }
+            opacity: 0.85;
           }
 
           .kds-step-heading {
             margin: 0;
-            font-size: 0.92rem;
+            font-size: 0.9rem;
             font-weight: 800;
             color: var(--color-text-primary);
             letter-spacing: -0.01em;
@@ -5677,33 +5673,30 @@ interface WhatsAppOutboxSummary {
 
           .kds-step-copy {
             margin: 0;
-            font-size: 0.79rem;
-            line-height: 1.5;
+            font-size: 0.8rem;
+            line-height: 1.48;
             color: var(--color-text-muted);
-            overflow-wrap: anywhere;
 
             code {
               padding: 0.08rem 0.35rem;
               border-radius: 0.3rem;
               background: var(--color-surface);
               border: 1px solid var(--color-border);
-              font-size: 0.73rem;
+              font-size: 0.74rem;
               color: var(--color-text-primary);
             }
           }
 
           .kds-mini-copy-btn {
-            align-self: flex-start;
-            margin-top: auto;
             display: inline-flex;
             align-items: center;
-            gap: 0.35rem;
-            padding: 0.34rem 0.7rem;
+            gap: 0.3rem;
+            padding: 0.24rem 0.6rem;
             border-radius: 999px;
             border: 1px solid rgba(194, 24, 7, 0.28);
             background: var(--color-surface);
             color: var(--color-crimson);
-            font-size: 0.73rem;
+            font-size: 0.71rem;
             font-weight: 700;
             cursor: pointer;
             transition:
@@ -5733,63 +5726,49 @@ interface WhatsAppOutboxSummary {
                 box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
               }
 
-              &.tone-blue {
-                background: rgba(59, 130, 246, 0.12);
-                border-color: rgba(59, 130, 246, 0.28);
-
-                .kds-step-pill {
-                  background: rgba(59, 130, 246, 0.22);
-                  color: #93c5fd;
+              &.tone-slate {
+                background: rgba(148, 163, 184, 0.1);
+                border-color: rgba(148, 163, 184, 0.24);
+                .kds-step-badge {
+                  background: rgba(148, 163, 184, 0.2);
+                  color: #e2e8f0;
+                }
+                .kds-step-glyph {
+                  color: #cbd5e1;
                 }
               }
 
-              &.tone-amber {
+              &.tone-gold {
                 background: rgba(212, 175, 55, 0.13);
-                border-color: rgba(212, 175, 55, 0.32);
-
-                .kds-step-pill {
+                border-color: rgba(212, 175, 55, 0.3);
+                .kds-step-badge {
                   background: rgba(212, 175, 55, 0.22);
                   color: #fcd34d;
                 }
+                .kds-step-glyph {
+                  color: #fbbf24;
+                }
               }
 
-              &.tone-green {
-                background: rgba(34, 197, 94, 0.12);
-                border-color: rgba(34, 197, 94, 0.28);
-
-                .kds-step-pill {
+              &.tone-sage {
+                background: rgba(34, 197, 94, 0.11);
+                border-color: rgba(34, 197, 94, 0.26);
+                .kds-step-badge {
                   background: rgba(34, 197, 94, 0.22);
                   color: #86efac;
                 }
+                .kds-step-glyph {
+                  color: #4ade80;
+                }
               }
 
-              &.tone-crimson {
-                background: rgba(239, 68, 68, 0.12);
-                border-color: rgba(239, 68, 68, 0.3);
-
-                .kds-step-pill {
+              &.tone-ember {
+                background: rgba(239, 68, 68, 0.11);
+                border-color: rgba(239, 68, 68, 0.28);
+                .kds-step-badge {
                   background: rgba(239, 68, 68, 0.22);
                   color: #fca5a5;
                 }
-              }
-            }
-
-            .kds-row-icon {
-              &.icon-blue {
-                background: rgba(59, 130, 246, 0.22);
-                color: #60a5fa;
-              }
-              &.icon-amber {
-                background: rgba(212, 175, 55, 0.22);
-                color: #fbbf24;
-              }
-              &.icon-green {
-                background: rgba(34, 197, 94, 0.22);
-                color: #4ade80;
-              }
-              &.icon-crimson {
-                background: rgba(239, 68, 68, 0.22);
-                color: #f87171;
               }
             }
 
