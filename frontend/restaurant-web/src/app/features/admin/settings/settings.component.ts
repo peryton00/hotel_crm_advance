@@ -2026,104 +2026,119 @@ interface WhatsAppOutboxSummary {
                     <div class="panel-title-text">
                       <h2 class="heading-card">Connect the 2nd Screen</h2>
                       <p class="panel-subtitle">
-                        Open this address on your kitchen PC or tablet and pin it to open on
-                        startup.
+                        Open this address on your kitchen PC or tablet and pin it for startup.
                       </p>
                     </div>
                   </div>
-                </div>
-
-                <div class="kds-endpoint-bar">
-                  <div class="kds-endpoint-meta">
+                  <span class="kds-live-pill" [class.is-active]="lanKdsEnabled()">
                     <span
                       class="kds-endpoint-dot"
                       [class.active]="lanKdsEnabled()"
                       aria-hidden="true"
                     ></span>
-                    <span class="kds-endpoint-tag">LAN URL</span>
-                  </div>
+                    {{ lanKdsEnabled() ? 'Ready' : 'Standby' }}
+                  </span>
+                </div>
+
+                <div class="kds-endpoint-bar">
+                  <span class="kds-endpoint-tag">
+                    <i class="ph ph-broadcast" aria-hidden="true"></i>
+                    <span>LAN</span>
+                  </span>
                   <input
                     type="text"
                     readonly
                     [value]="lanKdsUrl()"
                     aria-label="LAN Kitchen Display URL"
                     class="kds-url-input"
+                    (click)="$any($event.target).select()"
+                    (focus)="$any($event.target).select()"
                   />
-                  <button
-                    type="button"
-                    class="btn btn-primary btn-sm pill-btn kds-copy-btn"
-                    (click)="copyLanKdsUrl()"
-                  >
-                    <i class="ph ph-copy"></i>
-                    <span>Copy URL</span>
-                  </button>
+                  <div class="kds-endpoint-actions">
+                    <a
+                      [href]="lanKdsUrl()"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="kds-open-btn"
+                      aria-label="Open Kitchen Display in new tab"
+                      title="Open in new tab"
+                    >
+                      <i class="ph ph-arrow-up-right" aria-hidden="true"></i>
+                    </a>
+                    <button
+                      type="button"
+                      class="btn btn-primary btn-sm pill-btn kds-copy-btn"
+                      [class.is-copied]="kdsUrlCopied()"
+                      (click)="copyLanKdsUrl()"
+                    >
+                      <i
+                        class="ph"
+                        [class.ph-copy]="!kdsUrlCopied()"
+                        [class.ph-check]="kdsUrlCopied()"
+                      ></i>
+                      <span>{{ kdsUrlCopied() ? 'Copied' : 'Copy URL' }}</span>
+                    </button>
+                  </div>
                 </div>
 
-                <div class="kds-steps-grid" role="list">
-                  <div class="kds-step-box tone-slate" role="listitem">
-                    <div class="kds-step-badge">01</div>
+                <ol class="kds-steps-list">
+                  <li class="kds-step-row">
+                    <span class="kds-step-num" aria-hidden="true">1</span>
                     <div class="kds-step-body">
-                      <div class="kds-step-head">
-                        <h3 class="kds-step-heading">Join Same Wi-Fi</h3>
-                        <i class="ph ph-wifi-high kds-step-glyph"></i>
-                      </div>
+                      <h3 class="kds-step-heading">Join the same Wi-Fi</h3>
                       <p class="kds-step-copy">
-                        Connect the kitchen tablet or PC to the same local network as this till.
+                        Put the kitchen tablet or PC on the same local network as this till.
                       </p>
                     </div>
-                  </div>
+                  </li>
 
-                  <div class="kds-step-box tone-gold" role="listitem">
-                    <div class="kds-step-badge">02</div>
+                  <li class="kds-step-row">
+                    <span class="kds-step-num" aria-hidden="true">2</span>
                     <div class="kds-step-body">
-                      <div class="kds-step-head">
-                        <h3 class="kds-step-heading">Open &amp; Sign In</h3>
-                        <i class="ph ph-chef-hat kds-step-glyph"></i>
-                      </div>
+                      <h3 class="kds-step-heading">Open &amp; sign in</h3>
                       <p class="kds-step-copy">
-                        Open the LAN URL above in Chrome or Edge and sign in as
+                        Visit the LAN URL above in Chrome or Edge and sign in as
                         <strong>Head Chef (KDS)</strong>.
                       </p>
                     </div>
-                  </div>
+                  </li>
 
-                  <div class="kds-step-box tone-sage" role="listitem">
-                    <div class="kds-step-badge">03</div>
+                  <li class="kds-step-row">
+                    <span class="kds-step-num" aria-hidden="true">3</span>
                     <div class="kds-step-body">
-                      <div class="kds-step-head">
-                        <h3 class="kds-step-heading">Auto-Open on Boot</h3>
-                        <i class="ph ph-rocket-launch kds-step-glyph"></i>
-                      </div>
+                      <h3 class="kds-step-heading">Launch on startup</h3>
                       <p class="kds-step-copy">
-                        Set the URL under Chrome/Edge
-                        <strong>On Startup &rarr; Open a specific page</strong> (or
-                        <strong>Install App</strong>).
+                        Add the URL under <strong>On Startup → Open a specific page</strong>, or
+                        choose <strong>Install App</strong>.
                       </p>
                     </div>
-                  </div>
+                  </li>
 
-                  <div class="kds-step-box tone-ember" role="listitem">
-                    <div class="kds-step-badge">04</div>
+                  <li class="kds-step-row">
+                    <span class="kds-step-num" aria-hidden="true">4</span>
                     <div class="kds-step-body">
-                      <div class="kds-step-head">
-                        <h3 class="kds-step-heading">Allow Port 3000</h3>
-                        <button
-                          type="button"
-                          class="kds-mini-copy-btn"
-                          (click)="copyFirewallCommand()"
-                          title="Copy PowerShell firewall rule"
-                        >
-                          <i class="ph ph-terminal-window"></i>
-                          <span>Copy Rule</span>
-                        </button>
-                      </div>
+                      <h3 class="kds-step-heading">Allow port 3000</h3>
                       <p class="kds-step-copy">
-                        One-time on this till: allow TCP port <code>3000</code> on your
+                        One-time on this till: allow inbound TCP <code>3000</code> on your
                         <strong>Private</strong> firewall profile.
                       </p>
                     </div>
-                  </div>
-                </div>
+                    <button
+                      type="button"
+                      class="kds-mini-copy-btn"
+                      [class.is-copied]="kdsRuleCopied()"
+                      (click)="copyFirewallCommand()"
+                      title="Copy PowerShell firewall rule"
+                    >
+                      <i
+                        class="ph"
+                        [class.ph-terminal-window]="!kdsRuleCopied()"
+                        [class.ph-check]="kdsRuleCopied()"
+                      ></i>
+                      <span>{{ kdsRuleCopied() ? 'Copied' : 'Copy Rule' }}</span>
+                    </button>
+                  </li>
+                </ol>
               </div>
             </div>
           }
@@ -5481,321 +5496,6 @@ interface WhatsAppOutboxSummary {
           flex: 1;
           min-width: 240px;
 
-          .kds-settings-stack {
-            display: flex;
-            flex-direction: column;
-            gap: 0.9rem;
-          }
-
-          .kds-actions-row {
-            display: flex;
-            align-items: center;
-            gap: 0.65rem;
-            flex-wrap: wrap;
-          }
-
-          .kds-endpoint-bar {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-            padding: 0.45rem 0.5rem 0.45rem 0.85rem;
-            border-radius: 0.85rem;
-            background: var(--color-bg);
-            border: 1px solid var(--color-border);
-            margin-bottom: 1.1rem;
-            transition: border-color 160ms ease;
-
-            &:focus-within {
-              border-color: var(--color-crimson);
-            }
-          }
-
-          .kds-endpoint-meta {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4rem;
-            flex-shrink: 0;
-          }
-
-          .kds-endpoint-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 999px;
-            background: var(--color-text-muted);
-
-            &.active {
-              background: #16a34a;
-              box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
-            }
-          }
-
-          .kds-endpoint-tag {
-            font-size: 0.68rem;
-            font-weight: 800;
-            letter-spacing: 0.06em;
-            color: var(--color-text-muted);
-          }
-
-          .kds-url-input {
-            flex: 1;
-            min-width: 0;
-            padding: 0.35rem 0.25rem;
-            border: none;
-            background: transparent;
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            font-size: 0.84rem;
-            font-weight: 600;
-            color: var(--color-text-primary);
-            outline: none;
-          }
-
-          .kds-copy-btn {
-            flex-shrink: 0;
-          }
-
-          .kds-connect-card {
-            grid-column: 1 / -1;
-          }
-
-          .kds-steps-grid {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 0.85rem;
-
-            @media (max-width: 720px) {
-              grid-template-columns: 1fr;
-            }
-          }
-
-          .kds-step-box {
-            display: flex;
-            align-items: flex-start;
-            gap: 0.85rem;
-            padding: 0.95rem 1.05rem;
-            border-radius: 0.9rem;
-            border: 1px solid var(--color-border);
-            transition:
-              transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
-              box-shadow 160ms ease;
-
-            &:hover {
-              transform: translateY(-1px);
-              box-shadow: 0 6px 16px rgba(18, 18, 18, 0.05);
-            }
-
-            &.tone-slate {
-              background: rgba(100, 116, 139, 0.07);
-              border-color: rgba(100, 116, 139, 0.2);
-              .kds-step-badge {
-                background: rgba(100, 116, 139, 0.16);
-                color: #334155;
-              }
-              .kds-step-glyph {
-                color: #475569;
-              }
-            }
-
-            &.tone-gold {
-              background: rgba(212, 175, 55, 0.1);
-              border-color: rgba(212, 175, 55, 0.3);
-              .kds-step-badge {
-                background: rgba(212, 175, 55, 0.22);
-                color: #854d0e;
-              }
-              .kds-step-glyph {
-                color: #a16207;
-              }
-            }
-
-            &.tone-sage {
-              background: rgba(22, 163, 74, 0.07);
-              border-color: rgba(22, 163, 74, 0.22);
-              .kds-step-badge {
-                background: rgba(22, 163, 74, 0.16);
-                color: #166534;
-              }
-              .kds-step-glyph {
-                color: #15803d;
-              }
-            }
-
-            &.tone-ember {
-              background: rgba(194, 24, 7, 0.06);
-              border-color: rgba(194, 24, 7, 0.22);
-              .kds-step-badge {
-                background: rgba(194, 24, 7, 0.14);
-                color: var(--color-crimson);
-              }
-            }
-          }
-
-          .kds-step-badge {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-            width: 2rem;
-            height: 2rem;
-            border-radius: 0.6rem;
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            font-size: 0.78rem;
-            font-weight: 800;
-            font-variant-numeric: tabular-nums;
-          }
-
-          .kds-step-body {
-            flex: 1;
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            gap: 0.25rem;
-          }
-
-          .kds-step-head {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.5rem;
-          }
-
-          .kds-step-glyph {
-            font-size: 1.05rem;
-            opacity: 0.85;
-          }
-
-          .kds-step-heading {
-            margin: 0;
-            font-size: 0.9rem;
-            font-weight: 800;
-            color: var(--color-text-primary);
-            letter-spacing: -0.01em;
-          }
-
-          .kds-step-copy {
-            margin: 0;
-            font-size: 0.8rem;
-            line-height: 1.48;
-            color: var(--color-text-muted);
-
-            code {
-              padding: 0.08rem 0.35rem;
-              border-radius: 0.3rem;
-              background: var(--color-surface);
-              border: 1px solid var(--color-border);
-              font-size: 0.74rem;
-              color: var(--color-text-primary);
-            }
-          }
-
-          .kds-mini-copy-btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.3rem;
-            padding: 0.24rem 0.6rem;
-            border-radius: 999px;
-            border: 1px solid rgba(194, 24, 7, 0.28);
-            background: var(--color-surface);
-            color: var(--color-crimson);
-            font-size: 0.71rem;
-            font-weight: 700;
-            cursor: pointer;
-            transition:
-              background-color 140ms ease,
-              color 140ms ease,
-              transform 100ms ease;
-
-            &:hover {
-              background: var(--color-crimson);
-              color: #ffffff;
-            }
-
-            &:active {
-              transform: scale(0.97);
-            }
-          }
-
-          :host-context([data-theme='dark']),
-          :host-context(.theme-dark) {
-            .kds-endpoint-bar {
-              background: rgba(255, 255, 255, 0.04);
-              border-color: rgba(255, 255, 255, 0.1);
-            }
-
-            .kds-step-box {
-              &:hover {
-                box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
-              }
-
-              &.tone-slate {
-                background: rgba(148, 163, 184, 0.1);
-                border-color: rgba(148, 163, 184, 0.24);
-                .kds-step-badge {
-                  background: rgba(148, 163, 184, 0.2);
-                  color: #e2e8f0;
-                }
-                .kds-step-glyph {
-                  color: #cbd5e1;
-                }
-              }
-
-              &.tone-gold {
-                background: rgba(212, 175, 55, 0.13);
-                border-color: rgba(212, 175, 55, 0.3);
-                .kds-step-badge {
-                  background: rgba(212, 175, 55, 0.22);
-                  color: #fcd34d;
-                }
-                .kds-step-glyph {
-                  color: #fbbf24;
-                }
-              }
-
-              &.tone-sage {
-                background: rgba(34, 197, 94, 0.11);
-                border-color: rgba(34, 197, 94, 0.26);
-                .kds-step-badge {
-                  background: rgba(34, 197, 94, 0.22);
-                  color: #86efac;
-                }
-                .kds-step-glyph {
-                  color: #4ade80;
-                }
-              }
-
-              &.tone-ember {
-                background: rgba(239, 68, 68, 0.11);
-                border-color: rgba(239, 68, 68, 0.28);
-                .kds-step-badge {
-                  background: rgba(239, 68, 68, 0.22);
-                  color: #fca5a5;
-                }
-              }
-            }
-
-            .kds-step-copy code {
-              background: rgba(255, 255, 255, 0.08);
-              border-color: rgba(255, 255, 255, 0.14);
-            }
-
-            .kds-mini-copy-btn {
-              background: rgba(255, 255, 255, 0.08);
-              border-color: rgba(248, 113, 113, 0.35);
-              color: #fca5a5;
-
-              &:hover {
-                background: var(--color-crimson);
-                color: #ffffff;
-              }
-            }
-          }
-
-          @media (prefers-reduced-motion: reduce) {
-            .kds-step-box,
-            .kds-mini-copy-btn {
-              transition: none;
-            }
-          }
-
           .wa-steps-list {
             padding-left: 20px;
             margin: 8px 0 16px 0;
@@ -5820,6 +5520,396 @@ interface WhatsAppOutboxSummary {
             font-size: 0.75rem;
             font-weight: 600;
           }
+        }
+      }
+
+      .kds-settings-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 0.9rem;
+      }
+
+      .kds-actions-row {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+      }
+
+      .kds-connect-card {
+        grid-column: 1 / -1;
+      }
+
+      .kds-live-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.25rem 0.65rem;
+        border-radius: 999px;
+        border: 1px solid var(--color-border);
+        background: var(--color-bg);
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: var(--color-text-muted);
+        flex-shrink: 0;
+
+        &.is-active {
+          color: #15803d;
+          border-color: rgba(22, 163, 74, 0.25);
+          background: rgba(22, 163, 74, 0.08);
+        }
+      }
+
+      .kds-endpoint-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: var(--color-text-muted);
+        opacity: 0.6;
+
+        &.active {
+          opacity: 1;
+          background: #16a34a;
+          box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+        }
+      }
+
+      .kds-endpoint-bar {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.35rem 0.38rem 0.35rem 0.45rem;
+        border-radius: 0.9rem;
+        background: var(--color-bg);
+        border: 1px solid var(--color-border);
+        box-shadow: inset 0 1px 2px rgba(18, 18, 18, 0.04);
+        margin-bottom: 1rem;
+        transition:
+          border-color 140ms ease,
+          box-shadow 140ms ease;
+
+        &:focus-within {
+          border-color: var(--color-text-muted);
+          box-shadow:
+            inset 0 1px 2px rgba(18, 18, 18, 0.04),
+            0 0 0 3px rgba(100, 116, 139, 0.12);
+        }
+
+        @media (max-width: 520px) {
+          flex-wrap: wrap;
+          padding: 0.45rem;
+        }
+      }
+
+      .kds-endpoint-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.32rem;
+        padding: 0.3rem 0.6rem;
+        border-radius: 0.58rem;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: var(--color-text-muted);
+        flex-shrink: 0;
+
+        i {
+          font-size: 0.85rem;
+        }
+      }
+
+      .kds-url-input {
+        flex: 1;
+        min-width: 0;
+        width: auto;
+        height: auto;
+        padding: 0.35rem 0.3rem;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.82rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--color-text-primary);
+        text-overflow: ellipsis;
+        cursor: pointer;
+        outline: none;
+      }
+
+      .kds-endpoint-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        flex-shrink: 0;
+
+        @media (max-width: 520px) {
+          width: 100%;
+          justify-content: flex-end;
+        }
+      }
+
+      .kds-open-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 999px;
+        border: 1px solid var(--color-border);
+        background: var(--color-surface);
+        color: var(--color-text-muted);
+        text-decoration: none;
+        transition:
+          color 140ms ease,
+          border-color 140ms ease,
+          transform 100ms ease-out;
+
+        &:hover {
+          color: var(--color-text-primary);
+          border-color: var(--color-text-muted);
+        }
+
+        &:active {
+          transform: scale(0.95);
+        }
+      }
+
+      .kds-copy-btn {
+        flex-shrink: 0;
+        transition:
+          transform 100ms ease-out,
+          background-color 140ms ease;
+
+        &:active {
+          transform: scale(0.97);
+        }
+
+        &.is-copied {
+          background: #16a34a;
+          border-color: #16a34a;
+          color: #ffffff;
+        }
+      }
+
+      .kds-steps-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        border-radius: 0.85rem;
+        border: 1px solid var(--color-border);
+        background: var(--color-bg);
+        overflow: hidden;
+      }
+
+      .kds-step-row {
+        display: flex;
+        align-items: center;
+        gap: 0.85rem;
+        padding: 0.8rem 1rem;
+        border-bottom: 1px solid var(--color-border);
+
+        &:last-child {
+          border-bottom: none;
+        }
+
+        @media (max-width: 640px) {
+          flex-wrap: wrap;
+          align-items: flex-start;
+        }
+      }
+
+      .kds-step-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        width: 1.5rem;
+        height: 1.5rem;
+        border-radius: 999px;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        font-size: 0.72rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: var(--color-text-muted);
+      }
+
+      .kds-step-body {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+      }
+
+      .kds-step-heading {
+        margin: 0;
+        font-size: 0.86rem;
+        font-weight: 700;
+        color: var(--color-text-primary);
+        letter-spacing: -0.01em;
+        line-height: 1.3;
+      }
+
+      .kds-step-copy {
+        margin: 0;
+        font-size: 0.8rem;
+        line-height: 1.45;
+        color: var(--color-text-muted);
+
+        code {
+          padding: 0.06rem 0.35rem;
+          border-radius: 0.3rem;
+          background: var(--color-surface);
+          border: 1px solid var(--color-border);
+          font-size: 0.74rem;
+          color: var(--color-text-primary);
+        }
+      }
+
+      .kds-mini-copy-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        flex-shrink: 0;
+        padding: 0.32rem 0.72rem;
+        border-radius: 999px;
+        border: 1px solid var(--color-border);
+        background: var(--color-surface);
+        color: var(--color-text-primary);
+        font-size: 0.74rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background-color 140ms ease,
+          border-color 140ms ease,
+          color 140ms ease,
+          transform 100ms ease-out;
+
+        &:hover {
+          border-color: var(--color-text-muted);
+        }
+
+        &:active {
+          transform: scale(0.97);
+        }
+
+        &.is-copied {
+          background: #16a34a;
+          border-color: #16a34a;
+          color: #ffffff;
+        }
+      }
+
+      :host-context([data-theme='dark']),
+      :host-context(.theme-dark) {
+        .kds-endpoint-bar {
+          background: rgba(255, 255, 255, 0.05);
+          border-color: rgba(255, 255, 255, 0.14);
+          box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+
+          &:focus-within {
+            border-color: rgba(255, 255, 255, 0.28);
+            box-shadow:
+              inset 0 1px 2px rgba(0, 0, 0, 0.3),
+              0 0 0 3px rgba(148, 163, 184, 0.16);
+          }
+        }
+
+        .kds-endpoint-tag {
+          background: rgba(255, 255, 255, 0.08);
+          border-color: rgba(255, 255, 255, 0.14);
+          color: #cbd5e1;
+        }
+
+        .kds-url-input {
+          background: transparent;
+          color: #f8fafc;
+        }
+
+        .kds-open-btn {
+          background: rgba(255, 255, 255, 0.08);
+          border-color: rgba(255, 255, 255, 0.14);
+          color: #cbd5e1;
+
+          &:hover {
+            color: #ffffff;
+            border-color: rgba(255, 255, 255, 0.3);
+          }
+        }
+
+        .kds-steps-list {
+          background: rgba(255, 255, 255, 0.03);
+          border-color: rgba(255, 255, 255, 0.1);
+        }
+
+        .kds-live-pill {
+          background: rgba(255, 255, 255, 0.05);
+          border-color: rgba(255, 255, 255, 0.14);
+          color: #cbd5e1;
+
+          &.is-active {
+            color: #4ade80;
+            background: rgba(34, 197, 94, 0.12);
+            border-color: rgba(34, 197, 94, 0.28);
+          }
+        }
+
+        .kds-step-row {
+          border-bottom-color: rgba(255, 255, 255, 0.08);
+        }
+
+        .kds-step-num {
+          background: rgba(255, 255, 255, 0.06);
+          border-color: rgba(255, 255, 255, 0.14);
+          color: #cbd5e1;
+        }
+
+        .kds-step-heading {
+          color: #f8fafc;
+        }
+
+        .kds-step-copy {
+          color: #94a3b8;
+
+          strong {
+            color: #e2e8f0;
+          }
+
+          code {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.14);
+            color: #f8fafc;
+          }
+        }
+
+        .kds-mini-copy-btn {
+          background: rgba(255, 255, 255, 0.08);
+          border-color: rgba(255, 255, 255, 0.16);
+          color: #e2e8f0;
+
+          &:hover {
+            border-color: rgba(255, 255, 255, 0.32);
+          }
+
+          &.is-copied {
+            background: #16a34a;
+            border-color: #16a34a;
+            color: #ffffff;
+          }
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .kds-copy-btn,
+        .kds-mini-copy-btn,
+        .kds-open-btn,
+        .kds-endpoint-bar {
+          transition: none;
         }
       }
 
@@ -9567,6 +9657,8 @@ export class SettingsComponent implements OnInit {
   readonly lanKdsEnabled = signal<boolean>(false);
   readonly lanKdsUrl = signal<string>('http://127.0.0.1:3000/admin/kds?kiosk=1');
   readonly isSavingKds = signal<boolean>(false);
+  readonly kdsUrlCopied = signal<boolean>(false);
+  readonly kdsRuleCopied = signal<boolean>(false);
 
   loadLanKdsInfo(): void {
     this.http
@@ -9620,6 +9712,8 @@ export class SettingsComponent implements OnInit {
     const url = this.lanKdsUrl();
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       void navigator.clipboard.writeText(url).then(() => {
+        this.kdsUrlCopied.set(true);
+        setTimeout(() => this.kdsUrlCopied.set(false), 1800);
         this.toastService.success('Kitchen Display URL copied.');
       });
     }
@@ -9630,6 +9724,8 @@ export class SettingsComponent implements OnInit {
       'New-NetFirewallRule -DisplayName "HOTEL CRM LAN KDS" -Direction Inbound -Protocol TCP -LocalPort 3000 -Profile Private -Action Allow';
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       void navigator.clipboard.writeText(cmd).then(() => {
+        this.kdsRuleCopied.set(true);
+        setTimeout(() => this.kdsRuleCopied.set(false), 1800);
         this.toastService.success('Firewall PowerShell command copied.');
       });
     }
