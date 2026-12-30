@@ -2051,25 +2051,63 @@ interface WhatsAppOutboxSummary {
                   </button>
                 </div>
 
-                <ol class="wa-steps-list">
-                  <li>
-                    Connect the 2nd kitchen PC or tablet to the <strong>same Wi-Fi / LAN</strong> as
-                    this till.
-                  </li>
-                  <li>
-                    Open Chrome or Edge on the 2nd screen, visit <code>{{ lanKdsUrl() }}</code
-                    >, and sign in as <strong>Head Chef (KDS)</strong>.
-                  </li>
-                  <li>
-                    <strong>Auto-open on restart:</strong> In Chrome/Edge on the 2nd machine, add
-                    this URL under <strong>On Startup → Open a specific page</strong> (or install it
-                    as a desktop app shortcut).
-                  </li>
-                  <li>
-                    <strong>Windows Firewall (one-time on this till):</strong> Allow TCP port
-                    <code>3000</code> on your <strong>Private</strong> network profile.
-                  </li>
-                </ol>
+                <div class="kds-steps" role="list">
+                  <div class="kds-step-card" role="listitem">
+                    <span class="kds-step-num">1</span>
+                    <div class="kds-step-body">
+                      <strong class="kds-step-title">Join the Same Wi-Fi / LAN</strong>
+                      <p class="kds-step-desc">
+                        Connect the kitchen PC or tablet to the same local network as this till.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="kds-step-card" role="listitem">
+                    <span class="kds-step-num">2</span>
+                    <div class="kds-step-body">
+                      <strong class="kds-step-title">Open KDS &amp; Sign In</strong>
+                      <p class="kds-step-desc">
+                        Open Chrome or Edge on the 2nd screen, visit
+                        <code>{{ lanKdsUrl() }}</code
+                        >, and sign in as <strong>Head Chef (KDS)</strong>.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="kds-step-card" role="listitem">
+                    <span class="kds-step-num">3</span>
+                    <div class="kds-step-body">
+                      <strong class="kds-step-title">Auto-Open When System Reopens</strong>
+                      <p class="kds-step-desc">
+                        In Chrome/Edge on the 2nd screen, set this URL under
+                        <strong>On Startup → Open a specific page</strong> (or pin it via
+                        <strong>Install App</strong>).
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="kds-step-card" role="listitem">
+                    <span class="kds-step-num">4</span>
+                    <div class="kds-step-body">
+                      <div class="kds-step-title-row">
+                        <strong class="kds-step-title">Allow Port 3000 (One-Time on Till)</strong>
+                        <button
+                          type="button"
+                          class="kds-mini-copy-btn"
+                          (click)="copyFirewallCommand()"
+                        >
+                          <i class="ph ph-terminal-window"></i>
+                          <span>Copy Command</span>
+                        </button>
+                      </div>
+                      <p class="kds-step-desc">
+                        Allow inbound TCP port <code>3000</code> on your
+                        <strong>Private</strong> Windows Firewall profile so the 2nd screen can
+                        reach this till.
+                      </p>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           }
@@ -5458,6 +5496,94 @@ interface WhatsAppOutboxSummary {
             font-size: 0.84rem;
             font-weight: 600;
             color: var(--color-text-primary);
+          }
+
+          .kds-steps {
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+          }
+
+          .kds-step-card {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.85rem;
+            padding: 0.8rem 0.95rem;
+            border-radius: 0.75rem;
+            background: var(--color-bg);
+            border: 1px solid var(--color-border);
+          }
+
+          .kds-step-num {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            width: 1.65rem;
+            height: 1.65rem;
+            border-radius: 999px;
+            background: var(--color-crimson);
+            color: #ffffff;
+            font-size: 0.78rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            margin-top: 0.05rem;
+          }
+
+          .kds-step-body {
+            flex: 1;
+            min-width: 0;
+          }
+
+          .kds-step-title-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+          }
+
+          .kds-step-title {
+            display: block;
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: var(--color-text-primary);
+          }
+
+          .kds-step-desc {
+            margin: 0.25rem 0 0;
+            font-size: 0.8rem;
+            line-height: 1.5;
+            color: var(--color-text-muted);
+            overflow-wrap: anywhere;
+
+            code {
+              padding: 0.1rem 0.35rem;
+              border-radius: 0.3rem;
+              background: var(--color-surface);
+              border: 1px solid var(--color-border);
+              font-size: 0.76rem;
+              color: var(--color-text-primary);
+            }
+          }
+
+          .kds-mini-copy-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            padding: 0.22rem 0.55rem;
+            border-radius: 999px;
+            border: 1px solid var(--color-border);
+            background: var(--color-surface);
+            color: var(--color-text-primary);
+            font-size: 0.72rem;
+            font-weight: 600;
+            cursor: pointer;
+
+            &:hover {
+              border-color: var(--color-crimson);
+              color: var(--color-crimson);
+            }
           }
 
           .wa-steps-list {
@@ -9285,6 +9411,16 @@ export class SettingsComponent implements OnInit {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       void navigator.clipboard.writeText(url).then(() => {
         this.toastService.success('Kitchen Display URL copied.');
+      });
+    }
+  }
+
+  copyFirewallCommand(): void {
+    const cmd =
+      'New-NetFirewallRule -DisplayName "HOTEL CRM LAN KDS" -Direction Inbound -Protocol TCP -LocalPort 3000 -Profile Private -Action Allow';
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(cmd).then(() => {
+        this.toastService.success('Firewall PowerShell command copied.');
       });
     }
   }
