@@ -1,0 +1,3972 @@
+// =============================================================================
+// Admin CRM Luxury Dark Theme (Scoped strictly to Admin CRM Shell)
+// =============================================================================
+
+.admin-shell[data-theme='dark'],
+.admin-shell.theme-dark {
+  // Deep obsidian atmosphere for Admin CRM
+  --color-background: #090a0d;
+  --color-surface: #121418;
+  --color-surface-hover: #181b21;
+  --color-surface-card: #161920;
+  --color-surface-elevated: #1e222b;
+  --color-bone: #15181d;
+  --color-bone-light: #191c23;
+  --color-bone-dark: #0d0e11;
+
+  --color-text-primary: #f2f4f8;
+  --color-text-secondary: #9aa2ae;
+  --color-text-muted: #6b7280;
+
+  // Onyx & Taupe remapped for dark theme text/icon contrast
+  --color-onyx: #f2f4f8;
+  --color-onyx-subtle: #9aa2ae;
+  --color-onyx-light: #222731;
+  --color-taupe: #9aa2ae;
+  --color-taupe-light: #4b5563;
+  --color-taupe-subtle: #1f242d;
+
+  // Hairline precision borders
+  --color-border: rgba(255, 255, 255, 0.08);
+  --color-border-subtle: rgba(255, 255, 255, 0.04);
+
+  // Status tokens calibrated for dark background with high contrast
+  --color-success-bg: rgba(34, 197, 94, 0.14);
+  --color-success: #4ade80;
+  --color-warning-bg: rgba(234, 179, 8, 0.14);
+  --color-warning: #facc15;
+  --color-danger-bg: rgba(239, 68, 68, 0.16);
+  --color-danger: #f87171;
+  --color-info-bg: rgba(59, 130, 246, 0.16);
+  --color-info: #60a5fa;
+
+  --color-crimson-subtle: rgba(194, 24, 7, 0.22);
+  --color-gold-subtle: rgba(212, 175, 55, 0.16);
+
+  // Loading & Skeleton Tokens (Obsidian Dark)
+  --skeleton-bg: #1a1e27;
+  --skeleton-shimmer: rgba(255, 255, 255, 0.08);
+
+  // Elevation and ambient dark shadows
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.6);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.85);
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.55);
+  --shadow-card-hover: 0 6px 22px rgba(0, 0, 0, 0.75);
+
+  --scrollbar-thumb: rgba(255, 255, 255, 0.15);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.25);
+
+  background-color: var(--color-background);
+  color: var(--color-text-primary);
+  transition:
+    background-color 320ms cubic-bezier(0.32, 0.72, 0, 1),
+    color 320ms cubic-bezier(0.32, 0.72, 0, 1);
+
+  // Admin Topbar
+  .admin-topbar {
+    background: rgba(17, 19, 23, 0.95) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+    z-index: 850 !important;
+  }
+
+  // Admin Sidebar
+  .admin-sidebar {
+    background-color: #08090b;
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.65);
+  }
+
+  .sidebar-brand {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+
+    .brand-title {
+      color: #ffffff !important;
+    }
+  }
+
+  .sidebar-footer {
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  // Text overrides for elements with hardcoded or onyx references
+  .text-onyx,
+  .text-price,
+  strong:not(.invoice-paper strong):not(.thermal-modal-card strong):not(.receipt-paper strong),
+  b:not(.invoice-paper b):not(.thermal-modal-card b):not(.receipt-paper b) {
+    color: var(--color-text-primary);
+  }
+
+  h1:not(.invoice-paper h1):not(.thermal-modal-card h1),
+  h2:not(.invoice-paper h2):not(.thermal-modal-card h2),
+  h3:not(.invoice-paper h3):not(.thermal-modal-card h3),
+  h4:not(.invoice-paper h4):not(.thermal-modal-card h4),
+  h5:not(.invoice-paper h5):not(.thermal-modal-card h5),
+  h6:not(.invoice-paper h6):not(.thermal-modal-card h6) {
+    color: var(--color-text-primary);
+  }
+
+  // Preserve high-contrast ink on printable paper sheets and receipt previews
+  .invoice-paper,
+  .receipt-paper,
+  .thermal-modal-card {
+    background-color: #ffffff;
+    color: #0f172a;
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+      color: #0f172a;
+    }
+
+    strong:not(.auth-title),
+    b {
+      color: #0f172a;
+    }
+
+    p,
+    span,
+    td,
+    th,
+    div,
+    label {
+      color: inherit;
+    }
+
+    .close-btn {
+      color: #64748b !important;
+      background: transparent !important;
+
+      i,
+      .ph {
+        color: #64748b !important;
+      }
+
+      &:hover {
+        background: #f1f5f9 !important;
+        color: #0f172a !important;
+
+        i,
+        .ph {
+          color: #0f172a !important;
+        }
+      }
+    }
+  }
+
+  .data-table,
+  .report-table,
+  .performance-table,
+  .sub-data-table,
+  .recipe-form-table {
+    th:first-child:not([colspan]),
+    td:first-child:not([colspan]) {
+      box-shadow: 4px 0 10px -2px rgba(0, 0, 0, 0.65) !important;
+    }
+  }
+
+  .dining-room-tag {
+    background: #16191f;
+    border-color: rgba(255, 255, 255, 0.08);
+    color: var(--color-text-secondary);
+  }
+
+  .connection-status-pill {
+    &.is-online {
+      background: rgba(34, 197, 94, 0.16);
+      border-color: rgba(34, 197, 94, 0.35);
+      color: #4ade80;
+    }
+
+    &.is-offline {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #f87171;
+    }
+  }
+
+  .mobile-toggle-btn {
+    color: var(--color-text-primary);
+  }
+
+  // Universal button icon inheritance
+  button,
+  .btn {
+    i,
+    .ph {
+      color: inherit;
+    }
+  }
+
+  // Sound toggle button (order queue chime)
+  .sound-toggle-btn {
+    background: #15181d;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #f2f4f8;
+
+    i,
+    .ph {
+      color: #f2f4f8;
+    }
+
+    &:hover {
+      background: #1d2128;
+      border-color: rgba(255, 255, 255, 0.24);
+      color: #ffffff;
+
+      i,
+      .ph {
+        color: #ffffff;
+      }
+    }
+
+    &.muted {
+      background: #101216;
+      border-color: rgba(255, 255, 255, 0.06);
+      color: #6b7280;
+
+      i,
+      .ph {
+        color: #6b7280;
+      }
+
+      &:hover {
+        background: #181b21;
+        border-color: rgba(255, 255, 255, 0.14);
+        color: #9aa2ae;
+
+        i,
+        .ph {
+          color: #9aa2ae;
+        }
+      }
+    }
+  }
+
+  // Card utility buttons (order cards: details, edit, invoice, print)
+  .card-util-btn {
+    background: #15181d;
+    border-color: rgba(255, 255, 255, 0.1);
+    color: var(--color-text-secondary);
+
+    i,
+    .ph {
+      color: inherit;
+    }
+
+    &:hover {
+      background: #1c2027;
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+
+      i,
+      .ph {
+        color: #ffffff;
+      }
+    }
+
+    &.paid-locked {
+      background: rgba(212, 175, 55, 0.1);
+      border-color: rgba(212, 175, 55, 0.25);
+      color: #facc15;
+
+      i,
+      .ph {
+        color: #facc15;
+      }
+
+      &:hover {
+        background: rgba(212, 175, 55, 0.18);
+        border-color: #d4af37;
+        color: #ffffff;
+
+        i,
+        .ph {
+          color: #ffffff;
+        }
+      }
+    }
+
+    &.btn-cancel-order {
+      color: #f87171;
+
+      i,
+      .ph {
+        color: #f87171;
+      }
+
+      &:hover {
+        background: rgba(239, 68, 68, 0.15);
+        border-color: rgba(239, 68, 68, 0.3);
+        color: #fca5a5;
+
+        i,
+        .ph {
+          color: #fca5a5;
+        }
+      }
+    }
+  }
+
+  // Close & modal dismiss buttons
+  .close-btn,
+  .modal-close-btn,
+  .drawer-close-btn,
+  .panel-close-btn {
+    color: var(--color-text-secondary);
+
+    i,
+    .ph {
+      color: inherit;
+    }
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+
+      i,
+      .ph {
+        color: #ffffff;
+      }
+    }
+  }
+
+  // General icon buttons & micro actions across admin
+  .btn-icon,
+  .btn-icon-only,
+  .icon-action-btn,
+  .copy-mini-btn,
+  .mini-edit-btn,
+  .btn-reprint,
+  .btn-revoke,
+  .btn-unlock-server,
+  .btn-unlock-server-xs,
+  .add-dish-btn,
+  .quick-add-btn,
+  .btn-reset-filters,
+  .status-toggle-btn,
+  .assign-quick-btn,
+  .btn-tel-call {
+    background: #15181d;
+    border-color: rgba(255, 255, 255, 0.1);
+    color: var(--color-text-secondary);
+
+    i,
+    .ph {
+      color: inherit;
+    }
+
+    &:hover:not(:disabled) {
+      background: #1c2027;
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+
+      i,
+      .ph {
+        color: #ffffff;
+      }
+    }
+  }
+
+  // Quantity steppers, remove & trash controls
+  .qty-btn,
+  .stepper-btn,
+  .search-clear-btn,
+  .toggle-visibility-btn,
+  .dish-picker-trigger-btn,
+  .btn-cal-nav {
+    background: #181b22;
+    border-color: rgba(255, 255, 255, 0.1);
+    color: var(--color-text-primary);
+
+    i,
+    .ph {
+      color: inherit;
+    }
+
+    &:hover:not(:disabled) {
+      background: #222731;
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+
+      i,
+      .ph {
+        color: #ffffff;
+      }
+    }
+  }
+
+  .trash-btn,
+  .remove-btn,
+  .btn-icon-danger {
+    color: #f87171;
+
+    i,
+    .ph {
+      color: #f87171;
+    }
+
+    &:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+
+      i,
+      .ph {
+        color: #fca5a5;
+      }
+    }
+  }
+
+  // Tab & segmented choice buttons
+  .tab-btn,
+  .tab-toggle-btn,
+  .mode-tab-btn,
+  .pill-choice-btn,
+  .preset-btn,
+  .tender-choice-btn {
+    color: var(--color-text-secondary);
+
+    i,
+    .ph {
+      color: inherit;
+    }
+
+    &:hover:not(:disabled) {
+      color: var(--color-text-primary);
+      background: rgba(255, 255, 255, 0.05);
+
+      i,
+      .ph {
+        color: var(--color-text-primary);
+      }
+    }
+
+    &.active {
+      background: #222731;
+      border-color: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+
+      i,
+      .ph {
+        color: #ffffff;
+      }
+    }
+  }
+
+  // Standalone icons and input icons
+  .input-with-icon,
+  .search-input-wrap,
+  .search-wrap {
+    i,
+    .ph {
+      color: var(--color-text-muted);
+    }
+
+    &:focus-within {
+      i,
+      .ph {
+        color: var(--color-text-primary);
+      }
+    }
+  }
+
+  .auth-icon-badge {
+    background: rgba(212, 175, 55, 0.18);
+    color: #facc15;
+
+    i,
+    .ph {
+      color: #facc15;
+    }
+  }
+
+  // Buttons & Controls
+  .btn-secondary {
+    background: #15181d;
+    border-color: rgba(255, 255, 255, 0.08);
+    color: var(--color-text-primary);
+
+    &:hover:not(:disabled) {
+      background: #1c2027;
+      border-color: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+    }
+  }
+
+  .btn-ghost {
+    color: var(--color-text-primary);
+
+    &:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.06);
+    }
+  }
+
+  .btn-dark {
+    background: #1d212a;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+
+    &:hover:not(:disabled) {
+      background: #252b36;
+    }
+  }
+
+  // Gold buttons maintain dark text and dark icons for high contrast against gold background
+  .btn-gold,
+  .badge-gold,
+  .avatar-admin,
+  .admin-badge .avatar-circle {
+    color: #121212 !important;
+
+    i,
+    .ph {
+      color: #121212 !important;
+    }
+  }
+
+  // Form Controls
+  .form-input,
+  .form-select,
+  .form-textarea {
+    background-color: #15181d;
+    border-color: rgba(255, 255, 255, 0.09);
+    color: var(--color-text-primary);
+
+    &:focus {
+      border-color: var(--color-crimson);
+      box-shadow: 0 0 0 3px rgba(194, 24, 7, 0.25);
+    }
+
+    &::placeholder {
+      color: var(--color-text-muted);
+    }
+  }
+
+  select.form-select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 256 256'%3E%3Cpath fill='%239aa2ae' d='M213.66 101.66l-80 80a8 8 0 0 1-11.32 0l-80-80a8 8 0 0 1 11.32-11.32L128 164.69l74.34-74.35a8 8 0 0 1 11.32 11.32Z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 13px 13px;
+  }
+
+  .wa-template-textarea {
+    background: #15181d !important;
+    color: #f2f4f8 !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+
+    &:focus {
+      border-color: #22c55e !important;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2) !important;
+    }
+
+    &::placeholder {
+      color: #6b7280 !important;
+    }
+  }
+
+  .wa-token-chips-wrapper {
+    background: #15181d;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .wa-token-chip {
+    background: rgba(139, 92, 246, 0.18);
+    border-color: rgba(139, 92, 246, 0.35);
+    color: #c4b5fd;
+
+    &.highlight-chip {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+    }
+  }
+
+  .wa-template-tabs {
+    background: #121418;
+    border-color: rgba(255, 255, 255, 0.08);
+
+    .wa-tpl-tab-btn {
+      color: #9aa2ae;
+
+      &.active {
+        background: #1e222b;
+        color: #f2f4f8;
+      }
+    }
+  }
+
+  .form-label {
+    color: var(--color-text-primary);
+  }
+
+  // Data Tables
+  .table-container {
+    background: #121418;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .data-table {
+    th {
+      background: #171a20;
+      color: var(--color-text-secondary);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    td {
+      color: var(--color-text-primary);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    tr:hover td {
+      background-color: #181c22;
+    }
+  }
+
+  // Filter Bars & Tabs
+  .time-filter {
+    background: #15181d;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .filter-btn {
+    color: var(--color-text-secondary);
+
+    &.active {
+      background: #222731;
+      color: #ffffff;
+    }
+  }
+
+  .settings-tabs-bar {
+    background: #15181d;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .settings-tab-btn {
+    color: var(--color-text-secondary);
+
+    &.active {
+      background: #222731;
+      color: #f2f4f8;
+    }
+  }
+
+  /* Settings: System & Reset Tab (Luxury Dark Mode) */
+  .system-overview-banner {
+    background: linear-gradient(135deg, #131519 0%, #171a20 100%);
+    border-color: rgba(255, 255, 255, 0.08);
+
+    .system-hero-info .system-brand-mark {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.25);
+    }
+
+    .system-version-pill {
+      background: #1e222b !important;
+      border-color: rgba(255, 255, 255, 0.1) !important;
+      color: #94a3b8 !important;
+    }
+  }
+
+  .system-status-card {
+    background: #131519;
+    border-color: rgba(255, 255, 255, 0.08);
+
+    &:hover {
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    .system-endpoint-row code {
+      background: #1a1e27;
+      color: #e2e8f0;
+    }
+  }
+
+  .recovery-center-panel {
+    border-color: rgba(239, 68, 68, 0.25);
+  }
+
+  .recovery-action-card {
+    background: #131519;
+    border-color: rgba(255, 255, 255, 0.08);
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.2);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    }
+
+    &.tier-danger {
+      background: rgba(239, 68, 68, 0.04);
+      border-color: rgba(239, 68, 68, 0.25);
+
+      &:hover {
+        border-color: #ef4444;
+        box-shadow: 0 4px 18px rgba(239, 68, 68, 0.15);
+      }
+    }
+
+    .recovery-card-top .recovery-icon-circle {
+      &.soft {
+        background: rgba(59, 130, 246, 0.14);
+        border-color: rgba(59, 130, 246, 0.25);
+      }
+      &.cache {
+        background: rgba(16, 185, 129, 0.14);
+        border-color: rgba(16, 185, 129, 0.25);
+      }
+      &.shift {
+        background: rgba(168, 85, 247, 0.14);
+        border-color: rgba(168, 85, 247, 0.25);
+      }
+      &.danger {
+        background: rgba(239, 68, 68, 0.14);
+        border-color: rgba(239, 68, 68, 0.25);
+      }
+    }
+
+    .recovery-impact-row {
+      background: #0f1115;
+      border-color: rgba(255, 255, 255, 0.06);
+
+      &.danger-impact {
+        background: rgba(239, 68, 68, 0.08);
+        border-color: rgba(239, 68, 68, 0.2);
+        color: #fca5a5;
+
+        .impact-label {
+          color: #f87171;
+        }
+      }
+    }
+  }
+
+  .recovery-disclosure-card {
+    background: #131519;
+    border-color: rgba(255, 255, 255, 0.08);
+
+    .disclosure-header {
+      border-bottom-color: rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  .system-reset-callout-card {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.08) 0%, rgba(245, 158, 11, 0.06) 100%);
+    border-color: rgba(239, 68, 68, 0.3);
+
+    .callout-left .callout-icon-box {
+      background: rgba(239, 68, 68, 0.16);
+      color: #f87171;
+    }
+  }
+
+  // Unified Search Inputs
+  .search-input-wrap,
+  .search-wrap,
+  .table-search-box,
+  .search-box,
+  .catalog-search-wrap,
+  .drawer-search-bar .search-input-wrap {
+    .form-input,
+    .search-input,
+    .catalog-search-input,
+    input[type='text'],
+    input[type='search'] {
+      background: var(--color-surface, #1e222d);
+      border-color: var(--color-border, rgba(255, 255, 255, 0.08));
+      color: var(--color-text-primary, #f2f4f8);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+
+      &:focus {
+        border-color: var(--color-primary, #e25822);
+        box-shadow: 0 0 0 3px rgba(226, 88, 34, 0.2);
+      }
+
+      &::placeholder {
+        color: var(--color-text-muted, #7c879d);
+      }
+    }
+  }
+
+  .settings-sidebar {
+    background: #131519 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4) !important;
+    top: 0px !important;
+    z-index: 40 !important;
+
+    .sidebar-category-group:not(:last-child) {
+      border-bottom-color: rgba(255, 255, 255, 0.06) !important;
+    }
+  }
+
+  .sidebar-nav-btn {
+    &:hover {
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    &[data-tab='general'] .nav-btn-icon-box {
+      background: rgba(249, 115, 22, 0.2);
+      color: #fb923c;
+    }
+    &[data-tab='tax'] .nav-btn-icon-box {
+      background: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+    }
+    &[data-tab='printer'] .nav-btn-icon-box {
+      background: rgba(139, 92, 246, 0.2);
+      color: #a78bfa;
+    }
+    &[data-tab='whatsapp'] .nav-btn-icon-box {
+      background: rgba(34, 197, 94, 0.2);
+      color: #4ade80;
+    }
+    &[data-tab='service'] .nav-btn-icon-box {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fbbf24;
+    }
+    &[data-tab='maintenance'] .nav-btn-icon-box {
+      background: rgba(14, 165, 233, 0.2);
+      color: #38bdf8;
+    }
+    &[data-tab='reset'] .nav-btn-icon-box {
+      background: rgba(239, 68, 68, 0.2);
+      color: #f87171;
+    }
+    &[data-tab='security'] .nav-btn-icon-box {
+      background: rgba(99, 102, 241, 0.2);
+      color: #818cf8;
+    }
+
+    &.active {
+      background: rgba(234, 88, 12, 0.15) !important;
+      border-color: rgba(234, 88, 12, 0.35) !important;
+
+      .nav-btn-label {
+        color: #fb923c !important;
+      }
+
+      .nav-chevron {
+        color: #fb923c !important;
+      }
+    }
+
+    .tab-chip {
+      background: rgba(255, 255, 255, 0.06);
+
+      &.badge-live {
+        background: rgba(14, 165, 233, 0.2);
+        color: #38bdf8;
+        border-color: rgba(14, 165, 233, 0.35);
+      }
+
+      &.badge-free {
+        background: rgba(34, 197, 94, 0.2);
+        color: #4ade80;
+        border-color: rgba(34, 197, 94, 0.35);
+      }
+
+      &.badge-reset {
+        background: rgba(239, 68, 68, 0.2);
+        color: #f87171;
+        border-color: rgba(239, 68, 68, 0.35);
+      }
+
+      &.badge-escpos {
+        background: rgba(139, 92, 246, 0.2);
+        color: #c084fc;
+        border-color: rgba(139, 92, 246, 0.35);
+      }
+    }
+  }
+
+  .apple-card {
+    background: #131519;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .apple-action-pill {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.1);
+    color: var(--color-text-primary);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+  }
+
+  .apple-callout-guide {
+    background: linear-gradient(
+      135deg,
+      rgba(245, 158, 11, 0.08) 0%,
+      rgba(245, 158, 11, 0.02) 100%
+    ) !important;
+    border-color: rgba(245, 158, 11, 0.22) !important;
+
+    .guide-lead {
+      .guide-badge-icon {
+        background: rgba(245, 158, 11, 0.18) !important;
+        color: #fbbf24 !important;
+      }
+
+      .guide-text-wrap {
+        .guide-title-line {
+          .guide-badge-subtle {
+            background: rgba(245, 158, 11, 0.2) !important;
+            color: #fbbf24 !important;
+          }
+        }
+
+        .guide-flow-inline {
+          color: #94a3b8 !important;
+
+          .flow-arrow {
+            color: #64748b !important;
+          }
+        }
+      }
+    }
+  }
+
+  .apple-presets-strip {
+    background: #0f1115;
+    border-color: rgba(255, 255, 255, 0.08);
+
+    .preset-pill {
+      background: #16191f;
+      border-color: rgba(255, 255, 255, 0.1);
+      color: var(--color-text-secondary);
+
+      &:hover {
+        border-color: rgba(16, 185, 129, 0.5);
+        color: var(--color-text-primary);
+      }
+
+      &.active {
+        background: #059669;
+        border-color: #059669;
+        color: #ffffff;
+      }
+    }
+  }
+
+  .tax-math-callout {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(16, 185, 129, 0.02) 100%);
+    border-color: rgba(16, 185, 129, 0.25);
+
+    .math-breakdown-row .math-chip {
+      background: #131519;
+      border-color: rgba(255, 255, 255, 0.08);
+
+      &.highlight-chip {
+        background: rgba(194, 65, 12, 0.1);
+        border-color: rgba(194, 65, 12, 0.3);
+      }
+    }
+  }
+
+  .footer-presets-row .insert-pill {
+    background: #16191f;
+    border-color: rgba(255, 255, 255, 0.08);
+    color: var(--color-text-secondary);
+
+    &:hover {
+      background: #1f242d;
+      color: var(--color-primary);
+      border-color: var(--color-primary);
+    }
+  }
+
+  .thermal-bill-preview .bill-paper-tape,
+  .tape-emulation-box .bill-paper-tape {
+    background: #0d0f12 !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    color: #cbd5e1 !important;
+
+    .dashed-line {
+      color: #475569 !important;
+    }
+
+    .tape-center.italic-msg {
+      color: #34d399 !important;
+    }
+  }
+
+  .tape-emulation-box {
+    background: #131519 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+
+    .bill-preview-header {
+      border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+    }
+  }
+
+  .apple-radio-card {
+    background: #16191f !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.18) !important;
+      background: #1a1e26 !important;
+    }
+
+    &.selected {
+      background: rgba(194, 65, 12, 0.08) !important;
+      border-color: var(--color-primary) !important;
+    }
+  }
+
+  .printer-device-box,
+  .apple-test-slate,
+  .apple-impact-slate {
+    background: #101216 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+  }
+
+  .printer-device-box {
+    &.apple-hardware-card {
+      background: #101216 !important;
+
+      .printer-label-wrap .device-icon-disc {
+        background: rgba(194, 65, 12, 0.16) !important;
+      }
+
+      .printer-hardware-telemetry {
+        .telemetry-left .status-summary {
+          color: #e2e8f0 !important;
+        }
+
+        .telemetry-right {
+          color: #94a3b8 !important;
+
+          strong {
+            color: #e2e8f0 !important;
+          }
+        }
+      }
+    }
+  }
+
+  .apple-segmented-control {
+    background: #0d0f12 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+
+    button.active {
+      background: #1a1e26 !important;
+      color: var(--color-text-primary) !important;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4) !important;
+    }
+  }
+
+  .apple-switch-tile {
+    background: #16191f !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.18) !important;
+    }
+
+    .tile-icon-box {
+      background: rgba(255, 255, 255, 0.05) !important;
+    }
+
+    .hex-badge {
+      background: rgba(255, 255, 255, 0.08) !important;
+      color: #cbd5e1 !important;
+    }
+  }
+
+  .apple-switch .switch-slider {
+    background-color: #334155 !important;
+  }
+
+  .apple-channel-card {
+    background: #16191f !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+
+    &.is-enabled {
+      background: rgba(34, 197, 94, 0.05) !important;
+      border-color: rgba(34, 197, 94, 0.3) !important;
+    }
+  }
+
+  .quick-preset-chips .preset-chip {
+    background: #16191f !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    color: var(--color-text-secondary) !important;
+
+    &:hover {
+      background: #202530 !important;
+      color: var(--color-text-primary) !important;
+    }
+
+    &.active {
+      background: var(--color-primary) !important;
+      color: #ffffff !important;
+      border-color: var(--color-primary) !important;
+    }
+  }
+
+  .apple-status-card {
+    background: #16191f !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.18) !important;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4) !important;
+    }
+
+    .latency-gauge-track {
+      background: rgba(255, 255, 255, 0.08) !important;
+    }
+  }
+
+  .apple-metric-card {
+    background: #16191f !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.18) !important;
+    }
+
+    .metric-icon-disc {
+      background: rgba(255, 255, 255, 0.05) !important;
+    }
+  }
+
+  .apple-audit-row:hover {
+    background: #1a1e26 !important;
+  }
+
+  .apple-reset-callout {
+    background: rgba(245, 158, 11, 0.06) !important;
+    border-color: rgba(245, 158, 11, 0.3) !important;
+  }
+
+  // Modals & Panels
+  .modal-card {
+    background: #131519;
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.85);
+
+    .modal-header {
+      border-bottom-color: rgba(255, 255, 255, 0.08);
+
+      h2,
+      h3,
+      .heading-card {
+        color: var(--color-text-primary);
+      }
+
+      // Preserve dark text on the thermal modal header which retains a light surface
+      #thermal-dialog-title.modal-title,
+      .thermal-modal-card .modal-title {
+        color: #0f172a !important;
+      }
+    }
+
+    .modal-footer {
+      background: #131519;
+      border-top-color: rgba(255, 255, 255, 0.08);
+
+      // Lighten status hint text on dark footer
+      .footer-status-hint,
+      .hint-text {
+        color: #94a3b8 !important;
+
+        strong {
+          color: #f1f5f9 !important;
+        }
+      }
+
+      // High-contrast dark mode styling for ghost actions
+      .btn.btn-ghost {
+        background: rgba(255, 255, 255, 0.08) !important;
+        color: #e2e8f0 !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+
+        &:hover {
+          background: rgba(255, 255, 255, 0.14) !important;
+          color: #ffffff !important;
+          border-color: rgba(255, 255, 255, 0.28) !important;
+          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3) !important;
+        }
+      }
+    }
+  }
+
+  // Canvas Manual Dining Order Modal (Luxury Dark Mode)
+  .modal-card.manual-order-modal-canvas {
+    background: #121418;
+    border-color: rgba(255, 255, 255, 0.1);
+
+    .modal-header {
+      background: #121418;
+      border-bottom-color: rgba(255, 255, 255, 0.08);
+
+      .icon-circle {
+        background: #1b1e25;
+        border-color: rgba(255, 255, 255, 0.1);
+        color: #ef4444;
+      }
+
+      .close-btn {
+        background: #161920;
+        border-color: rgba(255, 255, 255, 0.1);
+        color: var(--color-text-muted);
+
+        &:hover {
+          background: #1f232c;
+          color: #f2f4f8;
+        }
+      }
+    }
+
+    .pos-dish-catalog-panel {
+      border-right-color: rgba(255, 255, 255, 0.08);
+
+      .catalog-search-input {
+        background: #161920;
+        border-color: rgba(255, 255, 255, 0.1);
+        color: #f2f4f8;
+
+        &:focus {
+          border-color: #ef4444;
+          box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18);
+        }
+      }
+
+      .cat-chip {
+        background: #161920;
+        border-color: rgba(255, 255, 255, 0.1);
+        color: #94a3b8;
+
+        &:hover {
+          color: #f1f5f9;
+          border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        &.active {
+          background: #dc2626;
+          color: #ffffff;
+          border-color: #dc2626;
+        }
+      }
+
+      .diet-filter-pill {
+        background: #161920;
+        border-color: rgba(255, 255, 255, 0.1);
+        color: #94a3b8;
+
+        &.active {
+          background: #20242e;
+          border-color: rgba(255, 255, 255, 0.25);
+          color: #ffffff;
+        }
+      }
+
+      .pos-dish-card {
+        background: #161920;
+        border-color: rgba(255, 255, 255, 0.08);
+
+        &:hover {
+          border-color: #ef4444;
+          background: #1a1e27;
+        }
+
+        &.in-tray {
+          background: rgba(16, 185, 129, 0.1);
+          border-color: #10b981;
+        }
+
+        .dish-title {
+          color: #f2f4f8;
+        }
+
+        .dish-cost {
+          color: #94a3b8;
+        }
+
+        .quick-add-btn {
+          background: #1e222b;
+          border-color: rgba(255, 255, 255, 0.12);
+          color: #ef4444;
+
+          &:hover {
+            background: #dc2626;
+            color: #ffffff;
+            border-color: #dc2626;
+          }
+        }
+      }
+    }
+
+    .pos-context-card {
+      background: #161920;
+      border-color: rgba(255, 255, 255, 0.08);
+
+      .table-assignment-banner {
+        border-bottom-color: rgba(255, 255, 255, 0.06);
+
+        .selected-table-showcase .tbl-badge {
+          background: #1e222b;
+          border-color: rgba(255, 255, 255, 0.12);
+          color: #f2f4f8;
+        }
+      }
+
+      .custom-table-select,
+      .custom-input {
+        background: #121418;
+        border-color: rgba(255, 255, 255, 0.1);
+        color: #f2f4f8;
+
+        &:focus {
+          border-color: #ef4444;
+          box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15);
+        }
+      }
+    }
+
+    .manual-items-box {
+      background: #0d0f13;
+      border-color: rgba(255, 255, 255, 0.08);
+
+      .tray-header {
+        border-bottom-color: rgba(255, 255, 255, 0.08);
+
+        .tray-badge {
+          background: #1e222b;
+          color: #94a3b8;
+
+          &.has-items {
+            background: #10b981;
+            color: #ffffff;
+          }
+        }
+      }
+
+      .empty-tray-state .empty-tray-icon {
+        background: #161920;
+        border-color: rgba(255, 255, 255, 0.08);
+        color: #64748b;
+      }
+
+      .m-item-row {
+        background: #161920;
+        border-color: rgba(255, 255, 255, 0.08);
+
+        .m-item-title {
+          color: #f2f4f8;
+        }
+
+        .m-qty-stepper {
+          background: #101216;
+          border-color: rgba(255, 255, 255, 0.1);
+
+          .stepper-btn {
+            color: #f2f4f8;
+            &:hover {
+              background: #1e222b;
+            }
+          }
+
+          .stepper-count {
+            color: #f2f4f8;
+          }
+        }
+
+        .m-item-right .m-item-total {
+          color: #f2f4f8;
+        }
+      }
+
+      .order-math-summary {
+        background: #161920;
+        border-color: rgba(255, 255, 255, 0.08);
+
+        .tax-rate-pill {
+          background: #1e222b;
+          border-color: rgba(255, 255, 255, 0.1);
+          color: #94a3b8;
+        }
+
+        .math-value {
+          color: #f2f4f8;
+        }
+
+        .math-row.total-highlight {
+          border-top-color: rgba(255, 255, 255, 0.08);
+
+          .total-text-group .total-main-label {
+            color: #f2f4f8;
+          }
+
+          .total-grand-amount {
+            color: #f87171;
+          }
+        }
+      }
+    }
+
+    .modal-footer {
+      background: #121418;
+      border-top-color: rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Luxury Dark Card & Panel Architecture
+  // ---------------------------------------------------------------------------
+  .card,
+  .panel,
+  .order-board-card,
+  .table-card,
+  .dish-card,
+  .coupon-mgmt-card,
+  .staff-card,
+  .recipe-card,
+  .kpi-card,
+  .dashboard-panel,
+  .panel-box,
+  .toolbar-card,
+  .section-card,
+  .empty-card,
+  .empty-state-card,
+  .empty-orders-panel,
+  .auth-modal-card {
+    background-color: #121418;
+    border-color: rgba(255, 255, 255, 0.08);
+    color: var(--color-text-primary);
+  }
+
+  .card-footer {
+    background: #15181e;
+    border-top-color: rgba(255, 255, 255, 0.06);
+  }
+
+  .card-header {
+    border-bottom-color: rgba(255, 255, 255, 0.06);
+  }
+
+  // Authoritative Card Hover Contrast Rules
+  // (Prevents card backgrounds from washing out / whitening and mixing with text)
+  .card-hover:hover,
+  .order-board-card:hover,
+  .table-card:hover,
+  .dish-card:hover,
+  .coupon-mgmt-card:hover,
+  .staff-card:hover,
+  .recipe-card:hover,
+  .kpi-card:hover {
+    background-color: #161920;
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+
+    // Primary headings, titles, prices, and emphasis remain pristine & high-contrast
+    .ord-num,
+    .table-number,
+    .dish-title,
+    .coupon-code,
+    .staff-name,
+    .recipe-title,
+    .kpi-value,
+    .line-cost,
+    .payable-val,
+    .code-tag,
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    strong,
+    b {
+      color: #ffffff;
+    }
+
+    // Secondary indicators retain crisp legibility without washing out
+    .ord-time,
+    .table-capacity,
+    .table-section-tag,
+    .dish-desc,
+    .dish-sub-text,
+    .portion-label,
+    .phone-sub,
+    .meta-tag,
+    .kpi-title,
+    .kpi-footer,
+    .token-label {
+      color: #9aa2ae;
+    }
+  }
+
+  // Order Board Card hover accentuates crimson border
+  .order-board-card:hover {
+    border-color: var(--color-crimson);
+  }
+
+  // Completed Order Board Card (Obsidian Theme)
+  .completed-board-card {
+    background: #11151b !important;
+    border: 1px solid rgba(16, 185, 129, 0.28) !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45) !important;
+
+    &:hover {
+      border-color: rgba(16, 185, 129, 0.5) !important;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6) !important;
+    }
+
+    .completed-avatar {
+      background: rgba(16, 185, 129, 0.16) !important;
+      border-color: rgba(16, 185, 129, 0.35) !important;
+      color: #6ee7b7 !important;
+    }
+
+    .completed-meta-bar {
+      background: rgba(255, 255, 255, 0.03) !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+
+      .meta-col:not(:first-child) {
+        border-color: rgba(255, 255, 255, 0.08) !important;
+      }
+
+      .completed-tbl-badge,
+      .completed-ord-num,
+      .server-name-text {
+        color: #f2f4f8 !important;
+      }
+
+      .btn-unlock-server-xs {
+        color: #9aa2ae !important;
+
+        &:hover {
+          color: #f87171 !important;
+          background: rgba(239, 68, 68, 0.15) !important;
+        }
+      }
+    }
+
+    .meta-v-sep {
+      background: rgba(255, 255, 255, 0.1) !important;
+    }
+
+    .completed-status-row {
+      .meta-pill {
+        &.pill-paid {
+          background: rgba(16, 185, 129, 0.16) !important;
+          color: #4ade80 !important;
+          border-color: rgba(16, 185, 129, 0.4) !important;
+        }
+
+        &.pill-neutral {
+          background: rgba(255, 255, 255, 0.05) !important;
+          color: #d1d5db !important;
+          border-color: rgba(255, 255, 255, 0.14) !important;
+        }
+
+        &.pill-printed {
+          background: rgba(234, 179, 8, 0.15) !important;
+          color: #facc15 !important;
+          border-color: rgba(234, 179, 8, 0.4) !important;
+        }
+      }
+    }
+
+    .completed-items-inset-box {
+      background: rgba(255, 255, 255, 0.025) !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+
+      .qty-pill {
+        background: rgba(239, 68, 68, 0.16) !important;
+        border-color: rgba(239, 68, 68, 0.3) !important;
+        color: #fca5a5 !important;
+      }
+
+      .dish-name,
+      .line-cost {
+        color: #f2f4f8 !important;
+      }
+
+      .portion-label {
+        color: #9aa2ae !important;
+      }
+    }
+
+    .completed-total-strip {
+      .btn-invoice-action {
+        background: rgba(239, 68, 68, 0.12) !important;
+        border-color: rgba(239, 68, 68, 0.35) !important;
+        color: #fca5a5 !important;
+
+        &:hover {
+          background: var(--color-crimson) !important;
+          color: #ffffff !important;
+          border-color: var(--color-crimson) !important;
+        }
+      }
+
+      .total-amount-box {
+        background: rgba(16, 185, 129, 0.14) !important;
+        border-color: rgba(16, 185, 129, 0.4) !important;
+
+        .total-label-compact {
+          color: #d1fae5 !important;
+        }
+
+        .payable-val-highlight {
+          color: #4ade80 !important;
+        }
+      }
+    }
+  }
+
+  // POS Dish Card (Quick POS order & Add Items modal)
+  .pos-dish-card {
+    background: #15181d;
+    border-color: rgba(255, 255, 255, 0.08);
+    color: var(--color-text-primary);
+
+    .dish-title {
+      color: #f2f4f8;
+    }
+
+    .dish-cost {
+      color: #f2f4f8;
+    }
+
+    &:hover:not(.is-out-of-stock) {
+      background: #1c2028 !important;
+      border-color: var(--color-crimson) !important;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55) !important;
+
+      .dish-title {
+        color: #ffffff !important;
+      }
+
+      .dish-cost {
+        color: #ffffff !important;
+      }
+    }
+
+    &.in-tray {
+      background: rgba(212, 175, 55, 0.14) !important;
+      border-color: rgba(212, 175, 55, 0.6) !important;
+    }
+
+    &.is-out-of-stock {
+      background: #0e1013 !important;
+      border-color: rgba(255, 255, 255, 0.04) !important;
+      opacity: 0.45;
+    }
+  }
+
+  // Dish picker trigger button in Recipe modal
+  .dish-picker-trigger-btn {
+    background: #15181d;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: var(--color-text-primary);
+
+    &:hover {
+      background: #1c2028 !important;
+      border-color: var(--color-gold) !important;
+      color: #ffffff !important;
+    }
+  }
+
+  // Payment method selection tiles
+  .method-tile {
+    background: #15181d;
+    border-color: rgba(255, 255, 255, 0.1);
+    color: var(--color-text-primary);
+
+    &:hover {
+      background: #1d212a !important;
+      border-color: rgba(255, 255, 255, 0.22) !important;
+
+      .tile-name,
+      .tile-desc {
+        color: #ffffff !important;
+      }
+    }
+
+    &.selected {
+      background: rgba(194, 24, 7, 0.16) !important;
+      border-color: var(--color-crimson) !important;
+      color: #ffffff !important;
+
+      .tile-icon {
+        color: var(--color-crimson) !important;
+      }
+
+      .tile-name {
+        color: #ffffff !important;
+      }
+    }
+  }
+
+  // Server unlock controls & locked row
+  .btn-unlock-server,
+  .btn-unlock-server-xs {
+    background: #181b22 !important;
+    border-color: rgba(59, 130, 246, 0.3) !important;
+    color: #60a5fa !important;
+
+    &:hover {
+      background: rgba(59, 130, 246, 0.2) !important;
+      border-color: #60a5fa !important;
+      color: #93c5fd !important;
+    }
+  }
+
+  .locked-server-row {
+    background: rgba(212, 175, 55, 0.12) !important;
+    border-color: rgba(212, 175, 55, 0.3) !important;
+    color: #facc15 !important;
+  }
+
+  // Cancel order action buttons
+  .btn-cancel-order,
+  .btn-cancel-head {
+    background: rgba(239, 68, 68, 0.08);
+    border-color: rgba(239, 68, 68, 0.3);
+    color: #f87171;
+
+    &:hover {
+      background: rgba(239, 68, 68, 0.2) !important;
+      border-color: #f87171 !important;
+      color: #fca5a5 !important;
+    }
+  }
+
+  // Card sub-bars & queue items
+  .guest-bar,
+  .server-bar,
+  .server-bar-locked,
+  .queue-item,
+  .attendance-member-row {
+    background: #161920;
+    border-color: rgba(255, 255, 255, 0.06);
+    color: var(--color-text-primary);
+  }
+
+  .attendance-member-row:hover {
+    background: #1c2028 !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+  }
+
+  .queue-item:hover {
+    background: #1c2028;
+  }
+
+  .tbl-badge {
+    background: #1d2128;
+    border-color: rgba(255, 255, 255, 0.1);
+    color: var(--color-crimson);
+  }
+
+  .table-token-box {
+    background: #181b22;
+    color: var(--color-text-secondary);
+  }
+
+  .active-customer-box {
+    background: rgba(34, 197, 94, 0.1) !important;
+    border-color: rgba(34, 197, 94, 0.25) !important;
+  }
+
+  // Drawer dish items (Inventory recipes)
+  .drawer-dishes-stream .drawer-dish-item,
+  .drawer-dish-item {
+    background: #14171d;
+    border-color: rgba(255, 255, 255, 0.06);
+
+    &:hover {
+      background: #1c2028 !important;
+      border-color: var(--color-gold) !important;
+    }
+
+    &.is-selected {
+      background: rgba(212, 175, 55, 0.16) !important;
+      border-color: var(--color-gold) !important;
+    }
+  }
+
+  // Coupon pick label in customer modal
+  .coupon-pick-label {
+    background: #14171d;
+    border-color: rgba(255, 255, 255, 0.08);
+
+    &:hover {
+      background: #1c2028 !important;
+      border-color: rgba(255, 255, 255, 0.2) !important;
+    }
+  }
+
+  // Stock tag badges in Menu Management & Dish cards
+  .badge-success {
+    background: rgba(34, 197, 94, 0.14) !important;
+    color: #4ade80 !important;
+    border-color: rgba(34, 197, 94, 0.3) !important;
+  }
+
+  .badge-warning {
+    background: rgba(234, 179, 8, 0.14) !important;
+    color: #facc15 !important;
+    border-color: rgba(234, 179, 8, 0.3) !important;
+  }
+
+  .badge-danger {
+    background: rgba(239, 68, 68, 0.16) !important;
+    color: #f87171 !important;
+    border-color: rgba(239, 68, 68, 0.3) !important;
+  }
+
+  .badge-disabled,
+  .badge-untracked {
+    background: #1c2027 !important;
+    color: #9aa2ae !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+  }
+
+  // Error banners in modals
+  .auth-error-banner {
+    background: rgba(239, 68, 68, 0.15) !important;
+    border-color: rgba(239, 68, 68, 0.35) !important;
+    color: #f87171 !important;
+  }
+
+  // Code tag in Customer list
+  .code-tag {
+    background: rgba(212, 175, 55, 0.16) !important;
+    border-color: rgba(212, 175, 55, 0.35) !important;
+    color: #facc15 !important;
+  }
+
+  // Printed chip pill
+  .chip-printed-pill {
+    background: rgba(212, 175, 55, 0.14) !important;
+    border-color: rgba(212, 175, 55, 0.35) !important;
+    color: #facc15 !important;
+  }
+
+  // Filter tabs & status tab hover
+  .status-tab,
+  .cat-tab {
+    color: var(--color-text-secondary);
+
+    &:hover:not(.active) {
+      background: #1c2027;
+      color: #ffffff;
+    }
+
+    &.active {
+      background: var(--color-crimson);
+      color: #ffffff;
+    }
+  }
+
+  // Badges & Pills
+  .badge-outline {
+    border-color: rgba(255, 255, 255, 0.12);
+    color: var(--color-text-secondary);
+  }
+
+  .badge-onyx {
+    background: #222731;
+    color: #f2f4f8;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .coupon-code-pill,
+  .kot-pill,
+  .time-badge,
+  .kpi-tag,
+  .shift-tag,
+  .modal-badge,
+  .ing-unit-tag,
+  .recipe-badge,
+  .rating-pill,
+  .table-card-head {
+    background: #20242c;
+    color: #f2f4f8;
+    border-color: rgba(255, 255, 255, 0.12);
+
+    i,
+    .ph {
+      color: #f2f4f8;
+    }
+  }
+
+  .live-counter-badge {
+    background: rgba(34, 197, 94, 0.14);
+    border-color: rgba(34, 197, 94, 0.3);
+    color: #4ade80;
+
+    .pulse-indicator {
+      background: #4ade80;
+    }
+
+    &.offline {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #f87171;
+
+      .pulse-indicator {
+        background: #f87171;
+      }
+    }
+  }
+
+  // ===========================================================================
+  // Dark Mode High-Contrast Systemic Fixes
+  // (Prevents white-on-white active buttons, invisible canvas elements,
+  //  muddy brown/olive badges, and hidden modal text in dark mode)
+  // ===========================================================================
+
+  // 1. Universal Active Button & Tab Contrast
+  .tab-btn.active,
+  .filter-btn.active,
+  .place-tab.active,
+  .tab-toggle-btn.active,
+  .settings-tab-btn.active,
+  .inv-tab-btn.active,
+  .drawer-cat-tab.active,
+  .diet-filter-pill.active,
+  .shape-btn.active,
+  .btn-active-toggle,
+  .time-filter .filter-btn.active,
+  .status-tabs .status-tab.active:not(.cat-tab) {
+    background: #252b36 !important;
+    color: #ffffff !important;
+    border-color: rgba(255, 255, 255, 0.22) !important;
+
+    i,
+    .ph,
+    span,
+    strong {
+      color: #ffffff !important;
+    }
+  }
+
+  // 2. Crimson Active Tabs (Menu Categories & Live Orders)
+  .cat-tab.active,
+  .orders-page .status-tab.active,
+  .dish-catalog .cat-tab.active {
+    background: var(--color-crimson) !important;
+    color: #ffffff !important;
+    border-color: var(--color-crimson) !important;
+
+    i,
+    .ph,
+    span,
+    strong {
+      color: #ffffff !important;
+    }
+  }
+
+  // 3. Avatars & Profile Badges (High Contrast Obsidian & Gold)
+  .avatar-sm,
+  .avatar-lg,
+  .profile-avatar,
+  .customer-avatar,
+  .guest-avatar {
+    background: #1c2027 !important;
+    color: #facc15 !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+
+    &.avatar-admin {
+      background: linear-gradient(135deg, #d4af37 0%, #aa8c2c 100%) !important;
+      color: #121212 !important;
+    }
+  }
+
+  // 4. Floor Plan Canvas & Table List (Dark Obsidian Architecture)
+  .canvas-toolbar {
+    background: #14171d !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+
+    .mode-switch-group {
+      background: #0d0f13 !important;
+      border: 1px solid rgba(255, 255, 255, 0.08) !important;
+
+      .mode-btn {
+        color: #9aa2ae !important;
+        background: transparent !important;
+
+        i,
+        .ph,
+        span {
+          color: inherit !important;
+        }
+
+        &:hover:not(.active) {
+          color: #ffffff !important;
+          background: rgba(255, 255, 255, 0.06) !important;
+        }
+
+        &.active {
+          background: #252b36 !important;
+          color: #ffffff !important;
+          border: 1px solid rgba(255, 255, 255, 0.18) !important;
+          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5) !important;
+
+          i,
+          .ph,
+          span {
+            color: #ffffff !important;
+          }
+        }
+      }
+    }
+
+    .zoom-controls {
+      background: #14171d !important;
+      border: 1px solid rgba(255, 255, 255, 0.1) !important;
+
+      .zoom-btn {
+        color: #9aa2ae !important;
+
+        &:hover:not(:disabled) {
+          background: #222731 !important;
+          color: #ffffff !important;
+        }
+
+        &:disabled {
+          opacity: 0.3 !important;
+        }
+      }
+
+      .zoom-label {
+        color: #ffffff !important;
+      }
+    }
+
+    .element-picker-group {
+      .group-label {
+        color: #9aa2ae !important;
+      }
+    }
+  }
+
+  .place-assign-strip {
+    background: #121418 !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+
+    .assign-strip-label {
+      color: #9aa2ae !important;
+
+      strong {
+        color: var(--color-crimson) !important;
+      }
+    }
+
+    .assign-tbl-btn {
+      background: #1a1d24 !important;
+      border: 1px solid rgba(255, 255, 255, 0.12) !important;
+      color: #f2f4f8 !important;
+
+      .chip-curr-sec {
+        color: #9aa2ae !important;
+      }
+
+      &:hover {
+        border-color: var(--color-crimson) !important;
+        color: var(--color-crimson) !important;
+        background: rgba(220, 38, 38, 0.15) !important;
+      }
+    }
+  }
+
+  .canvas-section-box {
+    background: rgba(18, 20, 24, 0.94) !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.6) !important;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.28) !important;
+      box-shadow: 0 6px 28px rgba(0, 0, 0, 0.75) !important;
+    }
+
+    &.is-dragging {
+      border-color: var(--color-crimson) !important;
+      box-shadow: 0 12px 32px rgba(220, 38, 38, 0.3) !important;
+    }
+
+    .section-box-header {
+      background: #161920 !important;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+
+      .sec-name {
+        color: #ffffff !important;
+      }
+
+      .sec-badge,
+      .sec-drag-pill {
+        background: #20242c !important;
+        color: #9aa2ae !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+
+        &:hover {
+          background: #252b36 !important;
+          color: #ffffff !important;
+          border-color: rgba(255, 255, 255, 0.25) !important;
+        }
+      }
+
+      .sec-add-tbl-btn {
+        background: #1c2028 !important;
+        color: #f87171 !important;
+        border: 1px solid rgba(239, 68, 68, 0.35) !important;
+
+        &:hover {
+          background: rgba(239, 68, 68, 0.18) !important;
+          color: #fca5a5 !important;
+          border-color: #ef4444 !important;
+        }
+      }
+    }
+
+    .section-fixtures-bar {
+      background: #14171d !important;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+    }
+  }
+
+  // Floor Architectural Elements (Glowing Fixture Rings)
+  .floor-element {
+    background: #1a1d24 !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4) !important;
+
+    &.elem-entrance {
+      border-color: rgba(52, 211, 153, 0.6) !important;
+      color: #34d399 !important;
+      background: rgba(16, 185, 129, 0.14) !important;
+    }
+    &.elem-kitchen {
+      border-color: rgba(251, 146, 60, 0.6) !important;
+      color: #fb923c !important;
+      background: rgba(234, 88, 12, 0.14) !important;
+    }
+    &.elem-bar {
+      border-color: rgba(167, 139, 250, 0.6) !important;
+      color: #a78bfa !important;
+      background: rgba(124, 58, 237, 0.14) !important;
+    }
+    &.elem-restroom {
+      border-color: rgba(96, 165, 250, 0.6) !important;
+      color: #60a5fa !important;
+      background: rgba(37, 99, 235, 0.14) !important;
+    }
+    &.elem-wall {
+      border-color: rgba(156, 163, 175, 0.6) !important;
+      color: #d1d5db !important;
+      background: rgba(75, 85, 99, 0.2) !important;
+    }
+  }
+
+  // Floor Canvas Tables (Obsidian Table Surfaces with Neon Status Rings)
+  .canvas-table {
+    .table-surface {
+      background: #181b22 !important;
+      border-color: rgba(255, 255, 255, 0.14) !important;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5) !important;
+
+      .tbl-num {
+        color: #f2f4f8 !important;
+      }
+      .tbl-capacity {
+        color: #9aa2ae !important;
+      }
+    }
+
+    .table-chairs .chair {
+      background: #252b36 !important;
+      border-color: rgba(255, 255, 255, 0.12) !important;
+    }
+
+    &.status-available {
+      .table-surface {
+        background: #15221b !important;
+        border-color: #10b981 !important;
+        box-shadow:
+          0 0 0 1px rgba(16, 185, 129, 0.3),
+          0 4px 14px rgba(0, 0, 0, 0.55) !important;
+        .tbl-num {
+          color: #34d399 !important;
+        }
+        .tbl-capacity {
+          color: #6ee7b7 !important;
+        }
+      }
+      .chair {
+        background: #134e4a !important;
+        border-color: #10b981 !important;
+      }
+    }
+
+    &.status-occupied {
+      .table-surface {
+        background: #291215 !important;
+        border: 2.5px solid #ef4444 !important;
+        box-shadow:
+          0 0 0 3px rgba(239, 68, 68, 0.3),
+          0 8px 18px rgba(0, 0, 0, 0.65) !important;
+        .tbl-num {
+          color: #fca5a5 !important;
+        }
+        .tbl-capacity {
+          color: #f87171 !important;
+        }
+      }
+      .chair {
+        background: #991b1b !important;
+        border-color: #ef4444 !important;
+      }
+      .tbl-active-pill {
+        background: #dc2626 !important;
+        color: #ffffff !important;
+        box-shadow: 0 2px 6px rgba(220, 38, 38, 0.5) !important;
+      }
+    }
+
+    &.status-reserved {
+      .table-surface {
+        background: #271f11 !important;
+        border-color: #f59e0b !important;
+        box-shadow:
+          0 0 0 1px rgba(245, 158, 11, 0.3),
+          0 4px 14px rgba(0, 0, 0, 0.55) !important;
+        .tbl-num {
+          color: #fbbf24 !important;
+        }
+        .tbl-capacity {
+          color: #fcd34d !important;
+        }
+      }
+      .chair {
+        background: #78350f !important;
+        border-color: #f59e0b !important;
+      }
+    }
+
+    &.status-dirty {
+      .table-surface {
+        background: #1c2027 !important;
+        border-color: #6b7280 !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5) !important;
+        .tbl-num {
+          color: #d1d5db !important;
+        }
+        .tbl-capacity {
+          color: #9ca3af !important;
+        }
+      }
+      .chair {
+        background: #374151 !important;
+        border-color: #6b7280 !important;
+      }
+    }
+
+    .table-drag-handle {
+      background: #252b36 !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    }
+  }
+
+  // Table Drawer Status Pills, Cockpit & Active Order Cards
+  .active-orders-cockpit {
+    background: #181c24 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+  }
+
+  .active-order-card {
+    background: #181c24 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+    color: #f1f5f9 !important;
+
+    &.order-ready {
+      background: rgba(16, 185, 129, 0.08) !important;
+      border-color: rgba(16, 185, 129, 0.25) !important;
+    }
+
+    &.order-served {
+      background: rgba(59, 130, 246, 0.08) !important;
+      border-color: rgba(59, 130, 246, 0.25) !important;
+    }
+
+    .apple-table-pill {
+      background: rgba(16, 185, 129, 0.15) !important;
+      border-color: rgba(16, 185, 129, 0.3) !important;
+      color: #34d399 !important;
+    }
+
+    .round-badge {
+      background: rgba(239, 68, 68, 0.2) !important;
+      border-color: rgba(239, 68, 68, 0.3) !important;
+      color: #f87171 !important;
+    }
+
+    .apple-ord-num {
+      color: #cbd5e1 !important;
+    }
+
+    .apple-ord-time {
+      color: #94a3b8 !important;
+    }
+
+    .guest-server-recessed {
+      background: #12151b !important;
+      border-color: rgba(255, 255, 255, 0.06) !important;
+
+      .guest-avatar-disc {
+        background: rgba(255, 255, 255, 0.08) !important;
+        color: #f1f5f9 !important;
+      }
+
+      .cust-name-clean {
+        color: #f1f5f9 !important;
+      }
+
+      .phone-sub-clean {
+        color: #94a3b8 !important;
+      }
+
+      .server-select-pill,
+      .server-completed-pill {
+        background: #1f242d !important;
+        border-color: rgba(255, 255, 255, 0.1) !important;
+        color: #cbd5e1 !important;
+      }
+
+      .server-select-clean {
+        color: #f1f5f9 !important;
+
+        option {
+          background: #1f242d !important;
+          color: #f1f5f9 !important;
+        }
+      }
+
+      .btn-unlock-inline {
+        color: #94a3b8 !important;
+        &:hover {
+          color: #f87171 !important;
+        }
+      }
+    }
+
+    .session-receipt-stream {
+      .receipt-stream-header {
+        color: #94a3b8 !important;
+
+        .receipt-stream-subtotal {
+          color: #cbd5e1 !important;
+        }
+      }
+
+      .receipt-round-segment.round-pending-soft {
+        background: rgba(239, 68, 68, 0.06) !important;
+      }
+
+      .qty-bubble {
+        background: rgba(255, 255, 255, 0.08) !important;
+        color: #f1f5f9 !important;
+      }
+
+      .item-title {
+        color: #f1f5f9 !important;
+      }
+
+      .portion-tag {
+        background: rgba(255, 255, 255, 0.06) !important;
+        color: #94a3b8 !important;
+      }
+
+      .item-price {
+        color: #cbd5e1 !important;
+      }
+    }
+
+    .grand-bill-strip-apple {
+      background: #12151b !important;
+      border-color: rgba(255, 255, 255, 0.06) !important;
+
+      .sub-line {
+        color: #94a3b8 !important;
+
+        .bill-val {
+          color: #cbd5e1 !important;
+        }
+
+        &.discount {
+          color: #34d399 !important;
+        }
+      }
+
+      .total-row-apple {
+        border-top-color: rgba(255, 255, 255, 0.08) !important;
+
+        .total-label-apple {
+          color: #f1f5f9 !important;
+        }
+
+        .status-pill-chip.paid {
+          background: rgba(16, 185, 129, 0.2) !important;
+          color: #34d399 !important;
+        }
+
+        .status-pill-chip.unpaid {
+          background: rgba(245, 158, 11, 0.2) !important;
+          color: #fbbf24 !important;
+        }
+
+        .payable-val-apple {
+          color: #f87171 !important;
+        }
+      }
+    }
+
+    .card-footer-actions-apple {
+      .apple-util-btn {
+        background: #1f242d !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
+        color: #cbd5e1 !important;
+
+        &:hover {
+          background: #282e3a !important;
+          color: #ffffff !important;
+        }
+      }
+    }
+  }
+
+  .round-mini-bar {
+    background: rgba(255, 255, 255, 0.03) !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+
+    .round-mini-left {
+      .round-mini-title {
+        color: #f87171 !important;
+      }
+      .round-mini-ord-num {
+        color: #cbd5e1 !important;
+      }
+    }
+
+    .round-mini-right .round-mini-time {
+      color: #94a3b8 !important;
+    }
+  }
+
+  .canvas-settle-card,
+  .settle-modal {
+    background: #181c24 !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    color: #f1f5f9 !important;
+
+    .modal-body {
+      &::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.16) !important;
+
+        &:hover {
+          background: rgba(255, 255, 255, 0.28) !important;
+        }
+      }
+    }
+
+    .settle-mode-tabs {
+      background: #12151b !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+
+      .mode-tab-btn {
+        color: #94a3b8 !important;
+
+        &.active {
+          background: #1e222b !important;
+          color: #f1f5f9 !important;
+        }
+      }
+    }
+
+    .settle-summary-box {
+      background: #14171d !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+      color: #cbd5e1 !important;
+
+      .settle-items-section {
+        background: #0d1015 !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
+
+        .settle-items-header {
+          border-bottom-color: rgba(255, 255, 255, 0.06) !important;
+          color: #94a3b8 !important;
+        }
+
+        .item-name-text {
+          color: #f1f5f9 !important;
+        }
+
+        .item-instruction-text {
+          color: #64748b !important;
+        }
+
+        .item-total-price {
+          color: #e2e8f0 !important;
+        }
+
+        .item-qty-pill {
+          background: rgba(99, 102, 241, 0.2) !important;
+          color: #a5b4fc !important;
+        }
+      }
+
+      .settle-row {
+        color: #cbd5e1 !important;
+        &.discount {
+          color: #f87171 !important;
+        }
+        &.total-highlight {
+          color: #f1f5f9 !important;
+          .amount-large {
+            color: #f87171 !important;
+          }
+        }
+      }
+
+      .settle-divider {
+        border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+      }
+    }
+
+    .settle-discount-card {
+      background: #14171d !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+
+      .discount-title {
+        color: #f1f5f9 !important;
+      }
+
+      .discount-segmented-control {
+        background: #1c212b !important;
+        border-color: rgba(255, 255, 255, 0.1) !important;
+
+        .seg-btn {
+          color: #94a3b8 !important;
+          &.active {
+            background: #2563eb !important;
+            color: #ffffff !important;
+          }
+        }
+      }
+
+      .inr-input {
+        background: #1c212b !important;
+        border-color: rgba(255, 255, 255, 0.12) !important;
+        color: #f1f5f9 !important;
+      }
+
+      .disc-chip {
+        background: #1c212b !important;
+        border-color: rgba(255, 255, 255, 0.1) !important;
+        color: #cbd5e1 !important;
+
+        &:hover {
+          background: #252b36 !important;
+          color: #ffffff !important;
+        }
+
+        &.chip-active {
+          background: rgba(37, 99, 235, 0.2) !important;
+          border-color: #3b82f6 !important;
+          color: #60a5fa !important;
+        }
+
+        &.chip-round {
+          background: rgba(16, 185, 129, 0.15) !important;
+          border-color: rgba(16, 185, 129, 0.3) !important;
+          color: #34d399 !important;
+        }
+      }
+
+      .coupon-select {
+        background: #1c212b !important;
+        border-color: rgba(255, 255, 255, 0.12) !important;
+        color: #f1f5f9 !important;
+
+        option {
+          background: #1c212b !important;
+          color: #f1f5f9 !important;
+        }
+      }
+
+      .applied-coupon-badge {
+        background: rgba(16, 185, 129, 0.15) !important;
+        border-color: rgba(16, 185, 129, 0.3) !important;
+        color: #34d399 !important;
+      }
+    }
+
+    .split-stepper-box {
+      background: #14171d !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+
+      .stepper-label,
+      .stepper-val {
+        color: #f1f5f9 !important;
+      }
+
+      .stepper-btn {
+        background: #1c212b !important;
+        border-color: rgba(255, 255, 255, 0.12) !important;
+        color: #f1f5f9 !important;
+      }
+    }
+
+    .split-preview-item {
+      background: #14171d !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+
+      .p-num {
+        color: #94a3b8 !important;
+      }
+      .p-val {
+        color: #f87171 !important;
+      }
+    }
+
+    .split-banner-notice {
+      background: rgba(245, 158, 11, 0.12) !important;
+      border-color: rgba(245, 158, 11, 0.25) !important;
+      color: #fbbf24 !important;
+    }
+
+    .split-card-row {
+      background: #14171d !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+      color: #f1f5f9 !important;
+
+      &.is-paid {
+        background: rgba(16, 185, 129, 0.08) !important;
+        border-color: rgba(16, 185, 129, 0.2) !important;
+      }
+    }
+  }
+
+  .status-btn {
+    &.available.selected {
+      color: #34d399 !important;
+      background: rgba(16, 185, 129, 0.16) !important;
+      border-color: #10b981 !important;
+    }
+    &.occupied.selected {
+      color: #f87171 !important;
+      background: rgba(239, 68, 68, 0.16) !important;
+      border-color: #ef4444 !important;
+    }
+    &.reserved.selected {
+      color: #fbbf24 !important;
+      background: rgba(245, 158, 11, 0.16) !important;
+      border-color: #f59e0b !important;
+    }
+    &.dirty.selected {
+      color: #d1d5db !important;
+      background: #252b36 !important;
+      border-color: #6b7280 !important;
+    }
+  }
+
+  // 5. Dark Gold, Amber & Olive Text Contrast Adjustments
+  .takeaway-tag,
+  .takeaway-badge,
+  .takeaway-pill,
+  .print-meta-badge,
+  .print-meta-pill,
+  .print-count-badge,
+  .pickup-ref-input {
+    color: #facc15 !important;
+    background: rgba(212, 175, 55, 0.16) !important;
+    border-color: rgba(250, 204, 21, 0.35) !important;
+
+    i,
+    .ph {
+      color: #facc15 !important;
+    }
+  }
+
+  .chip-code,
+  .code-tag {
+    color: #facc15 !important;
+    background: rgba(212, 175, 55, 0.16) !important;
+    border-color: rgba(250, 204, 21, 0.35) !important;
+  }
+
+  .btn-edit-order.paid-locked,
+  .btn-xs.paid-locked,
+  .card-util-btn.paid-locked,
+  .btn-reprint {
+    color: #facc15 !important;
+    background: rgba(212, 175, 55, 0.14) !important;
+    border-color: rgba(212, 175, 55, 0.35) !important;
+
+    &:hover {
+      background: rgba(212, 175, 55, 0.24) !important;
+      border-color: #facc15 !important;
+    }
+  }
+
+  .override-warning-box,
+  .reprint-auth-box,
+  .admin-override-box {
+    background: rgba(212, 175, 55, 0.1) !important;
+    border-color: rgba(212, 175, 55, 0.3) !important;
+
+    strong,
+    i {
+      color: #facc15 !important;
+    }
+
+    p,
+    span {
+      color: #d1d5db !important;
+    }
+  }
+
+  .filter-group.filter-active {
+    .filter-select {
+      border-color: rgba(212, 175, 55, 0.6) !important;
+      background: rgba(212, 175, 55, 0.14) !important;
+      color: #facc15 !important;
+    }
+
+    .select-lead-icon,
+    .select-caret-icon {
+      color: #facc15 !important;
+    }
+  }
+
+  // 6. Modals & Authorization Dialogs Contrast
+  .auth-warning-box {
+    background: rgba(212, 175, 55, 0.12) !important;
+    border-color: rgba(212, 175, 55, 0.3) !important;
+    color: #f2f4f8 !important;
+
+    strong,
+    i {
+      color: #facc15 !important;
+    }
+
+    p {
+      color: #d1d5db !important;
+    }
+  }
+
+  .modal-card .form-group .form-label,
+  .auth-dialog-card .form-group .form-label,
+  .modal-body .form-label {
+    color: #f2f4f8 !important;
+  }
+
+  // 7. Menu Management Badges & Overlays
+  .dish-badges {
+    background: rgba(18, 20, 24, 0.9) !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;
+  }
+
+  .inventory-status-pill {
+    &.badge-success {
+      background: rgba(34, 197, 94, 0.16) !important;
+      color: #4ade80 !important;
+      border: 1px solid rgba(34, 197, 94, 0.35) !important;
+    }
+
+    &.badge-warning {
+      background: rgba(234, 179, 8, 0.16) !important;
+      color: #facc15 !important;
+      border: 1px solid rgba(234, 179, 8, 0.35) !important;
+    }
+
+    &.badge-danger {
+      background: rgba(239, 68, 68, 0.16) !important;
+      color: #f87171 !important;
+      border: 1px solid rgba(239, 68, 68, 0.35) !important;
+    }
+
+    &.badge-disabled,
+    &.badge-untracked {
+      background: #1c2027 !important;
+      color: #9aa2ae !important;
+      border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    }
+  }
+
+  // Inventory Page Apple Redesign Dark Mode
+  .inventory-page {
+    .apple-btn-secondary {
+      background: #14171d !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+      color: #e2e8f0 !important;
+
+      &:hover {
+        background: #1b1f27 !important;
+        border-color: rgba(255, 255, 255, 0.16) !important;
+      }
+    }
+
+    .kpi-card {
+      background: #14171d !important;
+      border-color: rgba(255, 255, 255, 0.07) !important;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3) !important;
+
+      .kpi-icon {
+        background: rgba(255, 255, 255, 0.05) !important;
+      }
+
+      .kpi-value {
+        color: #f1f5f9 !important;
+      }
+
+      &.kpi-alert {
+        border-color: rgba(245, 158, 11, 0.25) !important;
+        background: rgba(245, 158, 11, 0.04) !important;
+      }
+
+      &.kpi-danger {
+        border-color: rgba(239, 68, 68, 0.25) !important;
+        background: rgba(239, 68, 68, 0.04) !important;
+      }
+    }
+
+    .tabs-nav-bar {
+      background: #0d0f13 !important;
+      border-color: rgba(255, 255, 255, 0.07) !important;
+
+      .tab-btn {
+        color: #94a3b8 !important;
+
+        .tab-count-pill {
+          background: rgba(255, 255, 255, 0.06) !important;
+          color: #94a3b8 !important;
+        }
+
+        &:hover:not(.active) {
+          background: rgba(255, 255, 255, 0.04) !important;
+          color: #f1f5f9 !important;
+        }
+
+        &.active {
+          background: #1a1e26 !important;
+          color: #f1f5f9 !important;
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4) !important;
+
+          .tab-count-pill {
+            background: rgba(249, 115, 22, 0.2) !important;
+            color: #fb923c !important;
+          }
+        }
+      }
+    }
+
+    .toolbar-card {
+      background: #14171d !important;
+      border-color: rgba(255, 255, 255, 0.07) !important;
+    }
+
+    .table-container {
+      background: #14171d !important;
+      border-color: rgba(255, 255, 255, 0.07) !important;
+
+      .data-table {
+        th {
+          background: #101216 !important;
+          border-color: rgba(255, 255, 255, 0.07) !important;
+          color: #94a3b8 !important;
+        }
+
+        td {
+          border-color: rgba(255, 255, 255, 0.05) !important;
+          color: #e2e8f0 !important;
+        }
+
+        tr:hover td {
+          background: #181c23 !important;
+        }
+      }
+    }
+
+    .apple-row-btn {
+      background: #181c23 !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+      color: #cbd5e1 !important;
+
+      &:hover {
+        background: #222731 !important;
+        border-color: rgba(255, 255, 255, 0.18) !important;
+        color: #ffffff !important;
+      }
+    }
+  }
+
+  // 8. Staff Attendance, Working Days & Payroll High Contrast
+  .count-pill,
+  .attendance-tag {
+    &.present {
+      background: rgba(34, 197, 94, 0.16) !important;
+      color: #4ade80 !important;
+    }
+
+    &.half-day {
+      background: rgba(234, 179, 8, 0.16) !important;
+      color: #facc15 !important;
+    }
+
+    &.absent {
+      background: rgba(239, 68, 68, 0.16) !important;
+      color: #f87171 !important;
+    }
+
+    &.leave {
+      background: rgba(59, 130, 246, 0.16) !important;
+      color: #60a5fa !important;
+    }
+  }
+
+  .calculated-salary-text {
+    color: #4ade80 !important;
+  }
+
+  .payroll-status-pill {
+    background: rgba(34, 197, 94, 0.14) !important;
+    color: #4ade80 !important;
+  }
+
+  // Attendance Calendar Day Cells
+  .cal-day-cell,
+  .calendar-day {
+    background: #14171d !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+    color: #f1f5f9 !important;
+
+    .day-num {
+      color: #f1f5f9 !important;
+    }
+
+    &:hover {
+      border-color: var(--color-crimson) !important;
+      background: rgba(220, 38, 38, 0.15) !important;
+    }
+
+    &.not-current {
+      opacity: 0.35 !important;
+    }
+
+    &.in-cycle {
+      background: rgba(212, 175, 55, 0.12) !important;
+      border-color: rgba(212, 175, 55, 0.35) !important;
+    }
+
+    &.is-today {
+      border: 2px solid #ef4444 !important;
+      font-weight: 800 !important;
+
+      .day-num {
+        color: #f87171 !important;
+      }
+    }
+
+    &.is-selected {
+      background: #dc2626 !important;
+      border-color: #ef4444 !important;
+      color: #ffffff !important;
+      box-shadow: 0 2px 8px rgba(220, 38, 38, 0.45) !important;
+
+      .day-num {
+        color: #ffffff !important;
+      }
+
+      &.in-cycle {
+        background: #dc2626 !important;
+        color: #ffffff !important;
+
+        .day-num {
+          color: #ffffff !important;
+        }
+      }
+
+      &.is-today {
+        border-color: #ffffff !important;
+        box-shadow:
+          0 0 0 2px rgba(255, 255, 255, 0.9),
+          0 2px 10px rgba(220, 38, 38, 0.5) !important;
+
+        .day-num {
+          color: #ffffff !important;
+        }
+      }
+    }
+  }
+
+  // Staff Permissions & Modular Access Section
+  .permissions-section {
+    background: #14171d !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+
+    .permissions-header {
+      .form-label {
+        color: #f87171 !important;
+      }
+
+      .field-hint {
+        color: #94a3b8 !important;
+      }
+    }
+
+    .perm-bulk-actions {
+      .btn-text-action {
+        color: #f87171 !important;
+
+        &:hover {
+          background: rgba(239, 68, 68, 0.15) !important;
+          color: #fca5a5 !important;
+        }
+      }
+    }
+
+    .permission-group-card {
+      background: #181c24 !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+
+      .group-header {
+        color: #f1f5f9 !important;
+        border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+
+        i {
+          color: #f87171 !important;
+        }
+      }
+
+      .permission-item-label {
+        &:hover {
+          background: rgba(255, 255, 255, 0.05) !important;
+        }
+
+        .perm-text {
+          .perm-title {
+            color: #f1f5f9 !important;
+          }
+
+          .perm-subtitle {
+            color: #94a3b8 !important;
+          }
+        }
+      }
+    }
+  }
+
+  .staff-order-tag {
+    &.completed,
+    &.served,
+    &.delivered {
+      background: rgba(34, 197, 94, 0.16) !important;
+      color: #4ade80 !important;
+    }
+
+    &.preparing,
+    &.accepted,
+    &.ready {
+      background: rgba(234, 179, 8, 0.16) !important;
+      color: #facc15 !important;
+    }
+
+    &.pending {
+      background: rgba(59, 130, 246, 0.16) !important;
+      color: #60a5fa !important;
+    }
+  }
+
+  // ===========================================================================
+  // Strict Light Mode Enforcement for Printable Documents & Receipts
+  // (Bills, Invoices, Split Receipts, Standees MUST always remain light mode)
+  // ===========================================================================
+  .invoice-paper,
+  #invoicePaper,
+  .qr-standee,
+  [data-printable-receipt] {
+    color-scheme: light !important;
+    isolation: isolate !important;
+    --color-background: #ffffff !important;
+    --color-surface: #ffffff !important;
+    --color-surface-hover: #fbf9f5 !important;
+    --color-bone: #f6f2eb !important;
+    --color-bone-light: #faf8f4 !important;
+    --color-bone-dark: #eae3d7 !important;
+    --color-text-primary: #0f172a !important;
+    --color-text-secondary: #475569 !important;
+    --color-text-muted: #64748b !important;
+    --color-onyx: #0f172a !important;
+    --color-border: #e2e8f0 !important;
+    --color-border-subtle: #f1f5f9 !important;
+
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #121212 !important;
+    border: 1px solid #e5ded4 !important;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45) !important;
+
+    // Reset all text and headings inside receipt paper to dark ink
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    .invoice-brand-title,
+    .standee-brand,
+    strong,
+    b,
+    .text-onyx,
+    .text-price,
+    .dish-item-name,
+    .m-item,
+    .t-row,
+    p,
+    span:not(.grand-label):not(.grand-val):not(.badge):not(.service-pill):not(.chip-rnd-idx):not(
+        .rnd-tag
+      ),
+    td,
+    th {
+      color: #121212;
+    }
+
+    .grand-total-line {
+      background: linear-gradient(135deg, #1e2430 0%, #0f131a 100%) !important;
+      border: 1px solid rgba(255, 255, 255, 0.18) !important;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+      border-radius: 8px !important;
+      padding: 10px 14px !important;
+
+      .grand-label {
+        color: #cbd5e1 !important;
+      }
+
+      .grand-val {
+        color: #ffffff !important;
+      }
+    }
+
+    .invoice-brand-title {
+      color: #121212 !important;
+      font-family: var(--font-display);
+    }
+
+    .standee-table-num {
+      color: var(--color-crimson) !important;
+    }
+
+    .invoice-sub-brand,
+    .invoice-address,
+    .dish-sub-text,
+    .receipt-footer,
+    .f-sub,
+    .standee-inst,
+    .standee-url,
+    .standee-sub {
+      color: #666666 !important;
+    }
+
+    .invoice-divider {
+      background: #e5ded4 !important;
+
+      &.thick {
+        background: #121212 !important;
+      }
+    }
+
+    .table-callout {
+      color: var(--color-crimson) !important;
+    }
+
+    // Receipt itemized table
+    .receipt-table {
+      th {
+        background: #ffffff !important;
+        color: #121212 !important;
+        border-bottom: 1px solid #121212 !important;
+        font-weight: 700 !important;
+      }
+
+      td {
+        background: #ffffff !important;
+        color: #121212 !important;
+        border-bottom: 1px solid #f0eae1 !important;
+      }
+    }
+
+    // Brand crest icon on paper
+    .brand-crest,
+    .standee-crest {
+      background: #121212 !important;
+      color: #d4af37 !important;
+
+      i,
+      .ph {
+        color: #d4af37 !important;
+      }
+    }
+
+    // Watermarks, badges & stamps
+    .split-slip-badge-row span {
+      background: rgba(212, 175, 55, 0.15) !important;
+      border-color: rgba(212, 175, 55, 0.35) !important;
+      color: #8b6508 !important;
+    }
+
+    .reprint-watermark-ribbon {
+      color: #8b6508 !important;
+      background: rgba(212, 175, 55, 0.12) !important;
+      border-color: rgba(212, 175, 55, 0.3) !important;
+
+      &.unpaid-ribbon {
+        background: #fffbeb !important;
+        border-color: #f59e0b !important;
+        color: #b45309 !important;
+      }
+    }
+
+    .t-row {
+      &.discount {
+        color: #1b633e !important;
+      }
+
+      &.final-grand-total {
+        color: #c21807 !important;
+      }
+    }
+
+    .stamp {
+      &.paid {
+        border-color: #1b633e !important;
+        color: #1b633e !important;
+      }
+
+      &.unpaid {
+        border-color: #c21807 !important;
+        color: #c21807 !important;
+      }
+    }
+
+    .qr-image-container {
+      background: #f9f9f9 !important;
+      border: 1px solid #e5ded4 !important;
+    }
+  }
+
+  // =============================================================================
+  // Table Canvas & Floor Blueprint (Admin Dark Theme)
+  // =============================================================================
+  .places-toolbar {
+    background: #121418 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+
+    .places-nav .places-label {
+      color: #94a3b8 !important;
+    }
+
+    .tab-btn {
+      color: #94a3b8 !important;
+
+      .tab-badge {
+        background: rgba(255, 255, 255, 0.08) !important;
+        color: #94a3b8 !important;
+      }
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.06) !important;
+        color: #f1f5f9 !important;
+      }
+
+      &.active {
+        background: #252b36 !important;
+        color: #f1f5f9 !important;
+
+        .tab-badge {
+          background: rgba(255, 255, 255, 0.18) !important;
+          color: #ffffff !important;
+        }
+      }
+
+      &.add-place-tab-btn {
+        border-color: rgba(255, 255, 255, 0.15) !important;
+        color: #f87171 !important;
+
+        &:hover {
+          border-color: #f87171 !important;
+          background: rgba(248, 113, 113, 0.1) !important;
+        }
+      }
+    }
+  }
+
+  .canvas-workspace-card {
+    background: #121418 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+
+    .canvas-toolbar {
+      background: #161920 !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+
+      .view-mode-toggle {
+        background: #1e222b !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
+
+        .toggle-btn {
+          color: #94a3b8 !important;
+
+          &:hover {
+            color: #f1f5f9 !important;
+          }
+
+          &.active {
+            background: #252b36 !important;
+            color: #f1f5f9 !important;
+          }
+        }
+      }
+
+      .btn-fullscreen-toggle {
+        background: #1c212b !important;
+        color: #cbd5e1 !important;
+        border-color: rgba(255, 255, 255, 0.12) !important;
+
+        &:hover {
+          border-color: #f87171 !important;
+          color: #f87171 !important;
+          background: rgba(239, 68, 68, 0.12) !important;
+        }
+
+        &.btn-active-toggle {
+          background: #dc2626 !important;
+          color: #ffffff !important;
+          border-color: #dc2626 !important;
+        }
+      }
+
+      .zoom-controls {
+        background: #1c212b !important;
+        border-color: rgba(255, 255, 255, 0.12) !important;
+
+        .zoom-btn {
+          color: #cbd5e1 !important;
+
+          &:hover:not(:disabled) {
+            background: #252b36 !important;
+          }
+        }
+
+        .zoom-label {
+          color: #cbd5e1 !important;
+        }
+      }
+    }
+
+    .canvas-viewport {
+      background-color: #0b0d11 !important;
+      background-image: radial-gradient(
+        rgba(255, 255, 255, 0.08) 1.5px,
+        transparent 1.5px
+      ) !important;
+    }
+  }
+
+  .canvas-section-box {
+    background: rgba(18, 20, 24, 0.94) !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5) !important;
+
+    &:hover {
+      border-color: rgba(255, 255, 255, 0.22) !important;
+    }
+
+    &.is-dragging {
+      border-color: #ef4444 !important;
+      box-shadow: 0 12px 36px rgba(239, 68, 68, 0.25) !important;
+    }
+
+    .section-box-header {
+      background: #161920 !important;
+      border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+
+      .sec-name {
+        color: #f1f5f9 !important;
+      }
+
+      .sec-badge {
+        background: #1e222b !important;
+        border-color: rgba(255, 255, 255, 0.1) !important;
+        color: #94a3b8 !important;
+      }
+
+      .sec-header-right {
+        .sec-add-tbl-btn {
+          background: #1e222b !important;
+          border-color: rgba(239, 68, 68, 0.4) !important;
+          color: #f87171 !important;
+
+          &:hover {
+            background: rgba(239, 68, 68, 0.15) !important;
+            border-color: #f87171 !important;
+          }
+        }
+
+        .sec-drag-pill {
+          background: #1e222b !important;
+          border-color: rgba(255, 255, 255, 0.1) !important;
+          color: #94a3b8 !important;
+
+          &:hover {
+            background: #252b36 !important;
+            color: #f87171 !important;
+            border-color: #f87171 !important;
+          }
+        }
+      }
+    }
+
+    .section-fixtures-bar {
+      background: rgba(14, 16, 20, 0.8) !important;
+      border-bottom-color: rgba(255, 255, 255, 0.06) !important;
+    }
+  }
+
+  /* Architectural floor elements */
+  .floor-element {
+    background: #161920 !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4) !important;
+
+    &.elem-entrance {
+      border-color: #10b981 !important;
+      color: #34d399 !important;
+      background: rgba(16, 185, 129, 0.12) !important;
+    }
+    &.elem-kitchen {
+      border-color: #f97316 !important;
+      color: #fb923c !important;
+      background: rgba(249, 115, 22, 0.12) !important;
+    }
+    &.elem-bar {
+      border-color: #a855f7 !important;
+      color: #c084fc !important;
+      background: rgba(168, 85, 247, 0.12) !important;
+    }
+    &.elem-restroom {
+      border-color: #3b82f6 !important;
+      color: #60a5fa !important;
+      background: rgba(59, 130, 246, 0.12) !important;
+    }
+    &.elem-wall {
+      border-color: #64748b !important;
+      color: #94a3b8 !important;
+      background: #1c212b !important;
+    }
+  }
+
+  /* Blueprint Table on Canvas in Dark Mode */
+  .canvas-table {
+    .table-chairs .chair {
+      background: #1e222b !important;
+      border-color: rgba(255, 255, 255, 0.12) !important;
+    }
+
+    .table-surface {
+      background: #161920 !important;
+      border-color: rgba(255, 255, 255, 0.14) !important;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5) !important;
+
+      .tbl-num {
+        color: #f1f5f9 !important;
+      }
+      .tbl-capacity {
+        color: #94a3b8 !important;
+      }
+    }
+
+    &.status-available {
+      .table-surface {
+        background: #0d281e !important;
+        border-color: #10b981 !important;
+        box-shadow: 0 4px 14px rgba(16, 185, 129, 0.25) !important;
+
+        .tbl-num {
+          color: #34d399 !important;
+        }
+        .tbl-capacity {
+          color: #6ee7b7 !important;
+        }
+      }
+      .chair {
+        background: #064e3b !important;
+        border-color: #10b981 !important;
+      }
+    }
+
+    &.status-occupied {
+      .table-surface {
+        background: linear-gradient(135deg, #2a0e0e 0%, #3b1212 100%) !important;
+        border-color: #ef4444 !important;
+        box-shadow:
+          0 0 0 3px rgba(239, 68, 68, 0.25),
+          0 8px 20px rgba(239, 68, 68, 0.35) !important;
+
+        .tbl-num {
+          color: #fca5a5 !important;
+        }
+        .tbl-capacity {
+          color: #f87171 !important;
+        }
+      }
+      .chair {
+        background: #7f1d1d !important;
+        border-color: #ef4444 !important;
+      }
+    }
+
+    &.status-reserved {
+      .table-surface {
+        background: #291d08 !important;
+        border-color: #f59e0b !important;
+        box-shadow: 0 4px 14px rgba(245, 158, 11, 0.25) !important;
+
+        .tbl-num {
+          color: #fde047 !important;
+        }
+        .tbl-capacity {
+          color: #fbbf24 !important;
+        }
+      }
+      .chair {
+        background: #78350f !important;
+        border-color: #f59e0b !important;
+      }
+    }
+
+    &.status-dirty {
+      .table-surface {
+        background: #181d26 !important;
+        border-color: #64748b !important;
+
+        .tbl-num {
+          color: #94a3b8 !important;
+        }
+        .tbl-capacity {
+          color: #64748b !important;
+        }
+      }
+      .chair {
+        background: #252b36 !important;
+        border-color: #475569 !important;
+      }
+    }
+  }
+
+  // =============================================================================
+  // Table Inspector Drawer (Admin Dark Theme)
+  // =============================================================================
+  .inspector-drawer {
+    background: #121418 !important;
+    border-left: 1px solid rgba(255, 255, 255, 0.08) !important;
+    color: #f1f5f9 !important;
+    box-shadow: -8px 0 36px rgba(0, 0, 0, 0.7) !important;
+
+    .drawer-header {
+      background: #161920 !important;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+
+      .drawer-title-wrap {
+        .drawer-shape-icon {
+          background: rgba(239, 68, 68, 0.16) !important;
+          color: #f87171 !important;
+        }
+
+        .drawer-table-num {
+          color: #f1f5f9 !important;
+        }
+
+        .drawer-section-pill {
+          color: #94a3b8 !important;
+        }
+      }
+
+      .close-btn {
+        background: transparent !important;
+        color: #94a3b8 !important;
+
+        &:hover {
+          background: rgba(255, 255, 255, 0.08) !important;
+          color: #f1f5f9 !important;
+        }
+      }
+    }
+
+    .drawer-body {
+      background: #121418 !important;
+      color: #f1f5f9 !important;
+    }
+
+    .drawer-label {
+      color: #94a3b8 !important;
+    }
+
+    .status-quick-grid .status-choice-btn {
+      background: #1a1e26 !important;
+      border-color: rgba(255, 255, 255, 0.1) !important;
+      color: #cbd5e1 !important;
+
+      &.available.selected {
+        background: rgba(16, 185, 129, 0.18) !important;
+        color: #34d399 !important;
+        border-color: #10b981 !important;
+      }
+      &.occupied.selected {
+        background: rgba(239, 68, 68, 0.18) !important;
+        color: #f87171 !important;
+        border-color: #ef4444 !important;
+      }
+      &.reserved.selected {
+        background: rgba(245, 158, 11, 0.18) !important;
+        color: #fbbf24 !important;
+        border-color: #f59e0b !important;
+      }
+      &.dirty.selected {
+        background: #252b36 !important;
+        color: #94a3b8 !important;
+        border-color: #64748b !important;
+      }
+    }
+
+    /* Active Orders Cockpit in Drawer */
+    .active-orders-cockpit {
+      background: #161920 !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+
+      .active-orders-top-bar {
+        .drawer-label {
+          color: #f1f5f9 !important;
+        }
+        .order-count-chip {
+          background: rgba(239, 68, 68, 0.22) !important;
+          color: #f87171 !important;
+        }
+      }
+    }
+
+    .no-orders-box {
+      background: #161920 !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+      color: #94a3b8 !important;
+    }
+
+    .form-select {
+      background-color: #1a1e26 !important;
+      color: #f1f5f9 !important;
+      border-color: rgba(255, 255, 255, 0.12) !important;
+    }
+
+    .shape-toggle-group .shape-btn {
+      background: #1a1e26 !important;
+      border-color: rgba(255, 255, 255, 0.1) !important;
+      color: #cbd5e1 !important;
+
+      &.active {
+        background: #dc2626 !important;
+        color: #ffffff !important;
+        border-color: #dc2626 !important;
+      }
+    }
+
+    .drawer-footer {
+      background: #161920 !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+    }
+  }
+
+  /* Quick Settlement Modal */
+  .canvas-settle-card {
+    background: #161920 !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    color: #f1f5f9 !important;
+
+    .settle-summary-box {
+      background: #121418 !important;
+      border-color: rgba(255, 255, 255, 0.08) !important;
+      color: #cbd5e1 !important;
+
+      .settle-items-section {
+        background: #0b0d11 !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
+
+        .settle-items-header {
+          border-bottom-color: rgba(255, 255, 255, 0.06) !important;
+          color: #94a3b8 !important;
+        }
+
+        .item-name-text {
+          color: #f1f5f9 !important;
+        }
+
+        .item-total-price {
+          color: #e2e8f0 !important;
+        }
+
+        .item-qty-pill {
+          background: rgba(99, 102, 241, 0.2) !important;
+          color: #a5b4fc !important;
+        }
+      }
+
+      .settle-divider {
+        background: rgba(255, 255, 255, 0.08) !important;
+      }
+    }
+
+    .settle-payment-section .pay-choice-btn {
+      background: #1a1e26 !important;
+      border-color: rgba(255, 255, 255, 0.1) !important;
+      color: #cbd5e1 !important;
+
+      &.active {
+        background: #252b36 !important;
+        color: #f87171 !important;
+        border-color: #ef4444 !important;
+      }
+    }
+
+    .modal-footer {
+      background: #121418 !important;
+      border-top-color: rgba(255, 255, 255, 0.08) !important;
+    }
+  }
+
+  /* Add Place Modal */
+  .add-place-card {
+    background: #161920 !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+
+    .place-suggestions .suggestion-pills .sug-pill {
+      background: #1a1e26 !important;
+      border-color: rgba(255, 255, 255, 0.1) !important;
+      color: #cbd5e1 !important;
+
+      &:hover {
+        border-color: #f87171 !important;
+        color: #f87171 !important;
+      }
+    }
+  }
+
+  /* Standee URL preview box */
+  .standee-url-preview {
+    background: #161920 !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+
+    .standee-url-text {
+      color: #cbd5e1 !important;
+    }
+  }
+
+  /* Split Bills expandable sub-table in Billing Queue */
+  .split-bills-row {
+    background: #0d1015 !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+  }
+
+  .split-bills-container {
+    .split-banner {
+      color: #f1f5f9 !important;
+
+      .btn-close-split {
+        background: #181c24 !important;
+        border-color: rgba(255, 255, 255, 0.12) !important;
+        color: #cbd5e1 !important;
+
+        &:hover {
+          background: #222733 !important;
+          color: #ffffff !important;
+          border-color: #ef4444 !important;
+        }
+      }
+    }
+  }
+
+  .split-pill-toggle-btn {
+    background: rgba(239, 68, 68, 0.15) !important;
+    border-color: rgba(239, 68, 68, 0.3) !important;
+    color: #f87171 !important;
+
+    &:hover {
+      background: rgba(239, 68, 68, 0.25) !important;
+      border-color: rgba(239, 68, 68, 0.45) !important;
+    }
+
+    &.expanded {
+      background: #dc2626 !important;
+      color: #ffffff !important;
+      border-color: #dc2626 !important;
+    }
+  }
+
+  .split-parts-toggle-btn.btn-active-toggle {
+    background: #dc2626 !important;
+    color: #ffffff !important;
+    border-color: #dc2626 !important;
+  }
+
+  .split-dropdown-box {
+    background: #181c24 !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45) !important;
+
+    .split-dropdown-link {
+      color: #f1f5f9 !important;
+
+      &:hover {
+        background: #232834 !important;
+      }
+    }
+  }
+}
+
+// =============================================================================
+// Universal Print Override (Always Light Mode for All Printouts)
+// =============================================================================
+@media print {
+  html,
+  body,
+  .admin-shell,
+  .admin-shell[data-theme='dark'],
+  .admin-shell.theme-dark,
+  .admin-main,
+  .admin-content,
+  .invoice-page,
+  .invoice-paper,
+  #invoicePaper {
+    --color-background: #ffffff !important;
+    --color-surface: #ffffff !important;
+    --color-text-primary: #000000 !important;
+    --color-text-secondary: #333333 !important;
+    --color-onyx: #000000 !important;
+    --color-border: #cccccc !important;
+
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+  }
+
+  /* Keep QR Standee in pristine Light Mode with brand gold/crimson integrity */
+  .qr-standee {
+    background: #faf8f5 !important;
+    color: #14161b !important;
+    box-shadow: none !important;
+    color-scheme: light !important;
+
+    .standee-inner-frame {
+      background: #ffffff !important;
+      border-color: #b8860b !important;
+    }
+
+    .standee-brand {
+      color: #c21807 !important;
+    }
+
+    .standee-table-badge {
+      background: #c21807 !important;
+      color: #ffffff !important;
+    }
+
+    .scan-pill {
+      background: #14161b !important;
+      color: #ffffff !important;
+    }
+
+    .step-num {
+      background: #d4af37 !important;
+      color: #121212 !important;
+    }
+
+    .meta-dot {
+      background: #10b981 !important;
+    }
+  }
+
+  .admin-shell[data-theme='dark'] .invoice-paper,
+  .admin-shell.theme-dark .invoice-paper,
+  .invoice-paper {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    .invoice-brand-title,
+    strong,
+    b,
+    p,
+    span,
+    td,
+    th {
+      color: #000000 !important;
+    }
+
+    .invoice-sub-brand,
+    .invoice-address,
+    .dish-sub-text,
+    .receipt-footer,
+    .f-sub {
+      color: #444444 !important;
+    }
+
+    .receipt-table {
+      th,
+      td {
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      th {
+        border-bottom: 1px solid #000000 !important;
+      }
+      td {
+        border-bottom: 1px solid #e0e0e0 !important;
+      }
+    }
+  }
+
+  .no-print,
+  .admin-sidebar,
+  .admin-topbar,
+  .theme-toggle-bezel,
+  .action-bar,
+  .actions-bar,
+  .header-actions,
+  .btn,
+  .modal-footer {
+    display: none !important;
+  }
+}

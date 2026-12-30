@@ -1,0 +1,16 @@
+pub mod auth;
+pub mod config;
+pub mod error;
+pub mod gateway;
+pub mod local_database;
+pub mod migrations;
+pub mod models;
+pub mod printer;
+pub mod repositories;
+pub mod routes;
+pub mod server;
+pub mod services;
+mod sqlite_sale;
+pub mod sqlite_staff;
+pub mod sync;
+pub mod ws;

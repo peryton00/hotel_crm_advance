@@ -1,0 +1,37 @@
+{
+  "name": "restaurant-platform-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Premium Restaurant CRM and Digital Ordering Platform",
+  "scripts": {
+    "perf:p0": "node scripts/performance/run.mjs",
+    "perf:p0:quick": "node scripts/performance/run.mjs --quick",
+    "start": "npm --prefix frontend/restaurant-web start",
+    "start:admin": "npm --prefix frontend/restaurant-web start",
+    "start:whatsapp": "node whatsapp-bridge/index.js",
+    "dev:all": "powershell -Command \"Start-Process node -ArgumentList 'whatsapp-bridge/index.js' -NoNewWindow; npm --prefix frontend/restaurant-web start\"",
+    "start:customer": "npm --prefix customer-menu run dev",
+    "start:server": "cargo run --manifest-path backend/api/Cargo.toml",
+    "build": "npm --prefix frontend/restaurant-web run build",
+    "build:desktop": "npm --prefix frontend/restaurant-web run build:desktop",
+    "build:customer": "npm --prefix customer-menu run build",
+    "tauri:dev": "npx @tauri-apps/cli dev",
+    "tauri:build": "npx @tauri-apps/cli build",
+    "build:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1",
+    "test": "npm --prefix frontend/restaurant-web test -- --watch=false",
+    "lint": "npm --prefix frontend/restaurant-web run lint"
+  },
+  "keywords": [
+    "restaurant",
+    "crm",
+    "ordering",
+    "angular",
+    "signals"
+  ],
+  "author": "Antigravity Engineering",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/libre-baskerville": "^5.3.0"
+  }
+}

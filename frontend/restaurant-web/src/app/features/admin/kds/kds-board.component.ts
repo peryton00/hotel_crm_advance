@@ -1,0 +1,663 @@
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { RouterModule } from '@angular/router';
+import { RestaurantDataService } from '../../../data-access/services/restaurant-data.service';
+import { SoundService } from '../../../core/services/sound.service';
+import { ToastService } from '../../../core/services/toast.service';
+import { Order, OrderItem, OrderStatus } from '../../../core/models/order.model';
+
+type KdsFilter = 'ALL' | 'PENDING' | 'PREPARING' | 'READY';
+
+@Component({
+  selector: 'app-kds-board',
+  standalone: true,
+  imports: [CommonModule, RouterModule],
+  template: `
+    <div class="kds-page">
+      <header class="kds-header">
+        <div class="kds-title-group">
+          <h1 class="heading-display">Kitchen Display</h1>
+          <span class="kds-count-pill">{{ activeKitchenOrders().length }} active</span>
+        </div>
+
+        <div class="kds-controls">
+          <div class="kds-filter-bar" role="tablist" aria-label="Kitchen ticket filter">
+            @for (tab of filterTabs; track tab.key) {
+              <button
+                type="button"
+                role="tab"
+                class="kds-filter-btn"
+                [class.active]="activeFilter() === tab.key"
+                [attr.aria-selected]="activeFilter() === tab.key"
+                (click)="activeFilter.set(tab.key)"
+              >
+                <span>{{ tab.label }}</span>
+                <span class="kds-tab-count">{{ tabCount(tab.key) }}</span>
+              </button>
+            }
+          </div>
+
+          <button
+            type="button"
+            class="kds-icon-btn"
+            [class.muted]="soundService.isMuted()"
+            (click)="soundService.toggleMute()"
+            [attr.title]="soundService.isMuted() ? 'Unmute kitchen chime' : 'Mute kitchen chime'"
+            aria-label="Toggle kitchen audio alerts"
+          >
+            <i
+              class="ph"
+              [class.ph-speaker-high]="!soundService.isMuted()"
+              [class.ph-speaker-simple-slash]="soundService.isMuted()"
+            ></i>
+          </button>
+
+          <a routerLink="/admin/orders" class="kds-back-link">
+            <i class="ph ph-list-bullets"></i>
+            <span>Order Queue</span>
+          </a>
+        </div>
+      </header>
+
+      @if (filteredOrders().length === 0) {
+        <div class="kds-empty">
+          <i class="ph ph-cooking-pot"></i>
+          <h2>Kitchen line clear</h2>
+          <p>New dine-in and takeaway tickets appear here automatically.</p>
+        </div>
+      } @else {
+        <div class="kds-grid">
+          @for (order of filteredOrders(); track order.id) {
+            <article
+              class="kot-card"
+              [class.kot-urgent]="elapsedMinutes(order.createdAt) >= 20"
+              [class.kot-warn]="
+                elapsedMinutes(order.createdAt) >= 10 && elapsedMinutes(order.createdAt) < 20
+              "
+              [class.kot-ready]="order.status === 'READY'"
+            >
+              <header class="kot-header">
+                <div class="kot-id-row">
+                  <span class="kot-number">#{{ order.orderNumber }}</span>
+                  <span class="kot-source-badge" [class.takeaway]="order.orderType === 'TAKEAWAY'">
+                    {{ sourceLabel(order) }}
+                  </span>
+                </div>
+                <div class="kot-meta-row">
+                  <span class="kot-status-tag">{{ statusLabel(order.status) }}</span>
+                  <span
+                    class="kot-timer"
+                    [class.urgent]="elapsedMinutes(order.createdAt) >= 20"
+                    [class.warn]="
+                      elapsedMinutes(order.createdAt) >= 10 && elapsedMinutes(order.createdAt) < 20
+                    "
+                  >
+                    <i class="ph ph-timer"></i>
+                    {{ elapsedLabel(order.createdAt) }}
+                  </span>
+                </div>
+              </header>
+
+              @if (order.notes) {
+                <div class="kot-order-note">
+                  <i class="ph ph-note-pencil"></i>
+                  <span>{{ order.notes }}</span>
+                </div>
+              }
+
+              <ul class="kot-items">
+                @for (item of order.items; track item.id) {
+                  <li class="kot-item">
+                    <div class="kot-item-main">
+                      <span class="kot-qty">{{ item.quantity }}×</span>
+                      <span class="kot-name">{{ item.name }}</span>
+                    </div>
+                    @if (itemModifiers(item)) {
+                      <div class="kot-mods">{{ itemModifiers(item) }}</div>
+                    }
+                    @if (itemNote(item)) {
+                      <div class="kot-item-note">{{ itemNote(item) }}</div>
+                    }
+                  </li>
+                }
+              </ul>
+
+              <footer class="kot-footer">
+                <button
+                  type="button"
+                  class="kot-bump-btn"
+                  [class.bump-ready]="order.status === 'PREPARING'"
+                  [class.bump-serve]="order.status === 'READY'"
+                  (click)="bumpOrder(order)"
+                >
+                  <span>{{ nextActionLabel(order.status) }}</span>
+                  <i class="ph ph-arrow-right"></i>
+                </button>
+              </footer>
+            </article>
+          }
+        </div>
+      }
+    </div>
+  `,
+  styles: [
+    `
+      .kds-page {
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+        min-height: 100%;
+      }
+
+      .kds-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-bottom: 0.75rem;
+        border-bottom: 1px solid var(--color-border);
+      }
+
+      .kds-title-group {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+
+      .kds-count-pill {
+        padding: 0.25rem 0.65rem;
+        border-radius: 999px;
+        background: var(--color-crimson);
+        color: #ffffff;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+
+      .kds-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.65rem;
+      }
+
+      .kds-filter-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        background: var(--color-surface);
+        padding: 0.25rem;
+        border-radius: 0.65rem;
+        border: 1px solid var(--color-border);
+      }
+
+      .kds-filter-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.4rem 0.75rem;
+        border: none;
+        border-radius: 0.45rem;
+        background: transparent;
+        color: var(--color-text-muted);
+        font-size: 0.8rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background-color 140ms ease,
+          color 140ms ease,
+          transform 100ms ease;
+
+        &:active {
+          transform: scale(0.97);
+        }
+
+        &.active {
+          background: var(--color-crimson);
+          color: #ffffff;
+
+          .kds-tab-count {
+            background: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+          }
+        }
+      }
+
+      .kds-tab-count {
+        padding: 0.05rem 0.4rem;
+        border-radius: 999px;
+        background: var(--color-bg);
+        color: var(--color-text-primary);
+        font-size: 0.72rem;
+        font-weight: 700;
+      }
+
+      .kds-icon-btn,
+      .kds-back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.45rem 0.8rem;
+        border-radius: 0.55rem;
+        border: 1px solid var(--color-border);
+        background: var(--color-surface);
+        color: var(--color-text-primary);
+        font-size: 0.82rem;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        transition:
+          background-color 140ms ease,
+          transform 100ms ease;
+
+        &:hover {
+          background: var(--color-bg);
+        }
+
+        &:active {
+          transform: scale(0.97);
+        }
+
+        &.muted {
+          color: var(--color-text-muted);
+        }
+      }
+
+      .kds-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 4rem 1.5rem;
+        background: var(--color-surface);
+        border: 1px dashed var(--color-border);
+        border-radius: 0.9rem;
+        color: var(--color-text-muted);
+
+        i {
+          font-size: 2.5rem;
+          color: var(--color-taupe);
+          margin-bottom: 0.75rem;
+        }
+
+        h2 {
+          margin: 0 0 0.35rem;
+          color: var(--color-text-primary);
+          font-size: 1.1rem;
+        }
+
+        p {
+          margin: 0;
+          font-size: 0.88rem;
+        }
+      }
+
+      .kds-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+        gap: 1rem;
+        align-items: start;
+      }
+
+      .kot-card {
+        display: flex;
+        flex-direction: column;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-top: 4px solid var(--color-text-primary);
+        border-radius: 0.75rem;
+        overflow: hidden;
+        transition:
+          transform 150ms ease,
+          box-shadow 150ms ease;
+
+        &.kot-warn {
+          border-top-color: var(--color-gold);
+        }
+
+        &.kot-urgent {
+          border-top-color: var(--color-crimson);
+        }
+
+        &.kot-ready {
+          border-top-color: var(--color-success, #16a34a);
+        }
+      }
+
+      .kot-header {
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+        padding: 0.85rem 1rem 0.7rem;
+        border-bottom: 1px solid var(--color-border);
+      }
+
+      .kot-id-row,
+      .kot-meta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+
+      .kot-number {
+        font-size: 1rem;
+        font-weight: 800;
+        color: var(--color-text-primary);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .kot-source-badge {
+        padding: 0.2rem 0.55rem;
+        border-radius: 0.4rem;
+        background: var(--color-bg);
+        color: var(--color-text-primary);
+        font-size: 0.75rem;
+        font-weight: 700;
+
+        &.takeaway {
+          background: rgba(212, 175, 55, 0.16);
+          color: var(--color-text-primary);
+        }
+      }
+
+      .kot-status-tag {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--color-text-muted);
+      }
+
+      .kot-timer {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.76rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: var(--color-text-muted);
+
+        &.warn {
+          color: #b45309;
+        }
+
+        &.urgent {
+          color: var(--color-crimson);
+        }
+      }
+
+      .kot-order-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.4rem;
+        padding: 0.55rem 1rem;
+        background: rgba(212, 175, 55, 0.12);
+        color: var(--color-text-primary);
+        font-size: 0.8rem;
+        font-weight: 600;
+        border-bottom: 1px solid var(--color-border);
+      }
+
+      .kot-items {
+        list-style: none;
+        margin: 0;
+        padding: 0.75rem 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+      }
+
+      .kot-item {
+        display: flex;
+        flex-direction: column;
+        gap: 0.18rem;
+      }
+
+      .kot-item-main {
+        display: flex;
+        align-items: baseline;
+        gap: 0.45rem;
+      }
+
+      .kot-qty {
+        font-size: 0.95rem;
+        font-weight: 800;
+        color: var(--color-crimson);
+        font-variant-numeric: tabular-nums;
+        min-width: 1.8rem;
+      }
+
+      .kot-name {
+        font-size: 0.92rem;
+        font-weight: 600;
+        color: var(--color-text-primary);
+        overflow-wrap: anywhere;
+      }
+
+      .kot-mods {
+        padding-left: 2.25rem;
+        font-size: 0.76rem;
+        color: var(--color-text-muted);
+      }
+
+      .kot-item-note {
+        margin-left: 2.25rem;
+        padding: 0.2rem 0.45rem;
+        border-left: 2px solid var(--color-crimson);
+        background: var(--color-bg);
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: var(--color-text-primary);
+      }
+
+      .kot-footer {
+        padding: 0.75rem 1rem;
+        border-top: 1px solid var(--color-border);
+      }
+
+      .kot-bump-btn {
+        width: 100%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        padding: 0.65rem 1rem;
+        border: none;
+        border-radius: 0.55rem;
+        background: var(--color-text-primary);
+        color: var(--color-surface);
+        font-size: 0.85rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition:
+          opacity 140ms ease,
+          transform 100ms ease;
+
+        &:hover {
+          opacity: 0.92;
+        }
+
+        &:active {
+          transform: scale(0.98);
+        }
+
+        &.bump-ready {
+          background: var(--color-crimson);
+          color: #ffffff;
+        }
+
+        &.bump-serve {
+          background: var(--color-gold);
+          color: #121212;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .kds-filter-btn,
+        .kds-icon-btn,
+        .kds-back-link,
+        .kot-card,
+        .kot-bump-btn {
+          transition: none;
+        }
+      }
+    `,
+  ],
+})
+export class KdsBoardComponent {
+  private readonly dataService = inject(RestaurantDataService);
+  private readonly toastService = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly soundService = inject(SoundService);
+
+  readonly activeFilter = signal<KdsFilter>('ALL');
+  private readonly nowTick = signal<number>(Date.now());
+
+  readonly filterTabs: { key: KdsFilter; label: string }[] = [
+    { key: 'ALL', label: 'All Active' },
+    { key: 'PENDING', label: 'New / Accepted' },
+    { key: 'PREPARING', label: 'Preparing' },
+    { key: 'READY', label: 'Ready' },
+  ];
+
+  private readonly kitchenStatuses: Set<OrderStatus> = new Set([
+    'PENDING',
+    'ACCEPTED',
+    'PREPARING',
+    'READY',
+  ]);
+
+  readonly activeKitchenOrders = computed(() =>
+    this.dataService
+      .orders()
+      .filter((o) => this.kitchenStatuses.has(o.status))
+      .slice()
+      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()),
+  );
+
+  readonly filteredOrders = computed(() => {
+    const filter = this.activeFilter();
+    const list = this.activeKitchenOrders();
+    if (filter === 'ALL') return list;
+    if (filter === 'PENDING') {
+      return list.filter((o) => o.status === 'PENDING' || o.status === 'ACCEPTED');
+    }
+    return list.filter((o) => o.status === filter);
+  });
+
+  constructor() {
+    const timer = setInterval(() => this.nowTick.set(Date.now()), 15000);
+    this.destroyRef.onDestroy(() => clearInterval(timer));
+  }
+
+  tabCount(key: KdsFilter): number {
+    const list = this.activeKitchenOrders();
+    if (key === 'ALL') return list.length;
+    if (key === 'PENDING') {
+      return list.filter((o) => o.status === 'PENDING' || o.status === 'ACCEPTED').length;
+    }
+    return list.filter((o) => o.status === key).length;
+  }
+
+  elapsedMinutes(createdAt: string): number {
+    const created = new Date(createdAt).getTime();
+    if (Number.isNaN(created)) return 0;
+    return Math.max(0, Math.floor((this.nowTick() - created) / 60000));
+  }
+
+  elapsedLabel(createdAt: string): string {
+    const mins = this.elapsedMinutes(createdAt);
+    if (mins < 1) return '<1m';
+    if (mins < 60) return `${mins}m`;
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    return `${hrs}h ${rem}m`;
+  }
+
+  sourceLabel(order: Order): string {
+    if (order.orderType === 'TAKEAWAY') {
+      return order.pickupReference ? `Takeaway · ${order.pickupReference}` : 'Takeaway';
+    }
+    return order.tableNumber ? `Table ${order.tableNumber}` : 'Dine-In';
+  }
+
+  statusLabel(status: OrderStatus): string {
+    switch (status) {
+      case 'PENDING':
+        return 'New';
+      case 'ACCEPTED':
+        return 'Queued';
+      case 'PREPARING':
+        return 'Preparing';
+      case 'READY':
+        return 'Ready';
+      default:
+        return status;
+    }
+  }
+
+  nextStatus(status: OrderStatus): OrderStatus {
+    switch (status) {
+      case 'PENDING':
+        return 'ACCEPTED';
+      case 'ACCEPTED':
+        return 'PREPARING';
+      case 'PREPARING':
+        return 'READY';
+      case 'READY':
+        return 'SERVED';
+      default:
+        return 'SERVED';
+    }
+  }
+
+  nextActionLabel(status: OrderStatus): string {
+    switch (status) {
+      case 'PENDING':
+        return 'Accept Ticket';
+      case 'ACCEPTED':
+        return 'Start Preparing';
+      case 'PREPARING':
+        return 'Mark Ready';
+      case 'READY':
+        return 'Mark Served';
+      default:
+        return 'Advance';
+    }
+  }
+
+  bumpOrder(order: Order): void {
+    const next = this.nextStatus(order.status);
+    const res = this.dataService.updateOrderStatusAtomic(order.id, next);
+    if (!res.success) {
+      this.toastService.error(res.error || 'Could not update ticket status');
+      return;
+    }
+    this.toastService.success(`Order #${order.orderNumber} → ${this.statusLabel(next)}`);
+  }
+
+  itemModifiers(item: OrderItem): string {
+    const parts: string[] = [];
+    if (item.selectedPortion) {
+      parts.push(item.selectedPortion.label);
+    }
+    if (item.selectedVariants?.length) {
+      for (const v of item.selectedVariants) {
+        parts.push(v.optionName);
+      }
+    }
+    if (item.selectedAddons?.length) {
+      for (const a of item.selectedAddons) {
+        parts.push(`+${a.name || a.addonName || ''}`);
+      }
+    }
+    return parts.filter(Boolean).join(' · ');
+  }
+
+  itemNote(item: OrderItem): string {
+    return (item.notes || item.specialInstructions || item.customInstructions || '').trim();
+  }
+}
