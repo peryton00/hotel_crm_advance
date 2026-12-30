@@ -78,8 +78,56 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
         </div>
       }
 
-      @if ((!audioUnlocked() || soundService.autoplayBlocked()) && !soundService.isMuted()) {
-        <button type="button" class="kds-audio-unlock-banner" (click)="unlockKitchenAudio()">
+      @if (showBrowserAudioModal()) {
+        <div
+          class="kds-audio-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="kds-audio-modal-title"
+        >
+          <div class="kds-audio-modal-card">
+            <div class="kds-audio-modal-icon" aria-hidden="true">
+              <i class="ph ph-bell-ringing"></i>
+            </div>
+            <h2 id="kds-audio-modal-title" class="kds-audio-modal-title">
+              Enable Kitchen Sound Alerts
+            </h2>
+            <p class="kds-audio-modal-desc">
+              This browser requires your permission before playing chime alerts when new kitchen
+              orders arrive.
+            </p>
+            @if (audioUnlockError()) {
+              <p class="kds-audio-modal-error" role="alert">{{ audioUnlockError() }}</p>
+            }
+            <div class="kds-audio-modal-actions">
+              <button
+                type="button"
+                class="kds-audio-accept-btn"
+                [disabled]="unlockingAudio()"
+                (click)="acceptBrowserAudio()"
+              >
+                <i class="ph ph-speaker-high"></i>
+                <span>{{ unlockingAudio() ? 'Enabling...' : 'Accept & Enable Sound' }}</span>
+              </button>
+              <button
+                type="button"
+                class="kds-audio-mute-btn"
+                [disabled]="unlockingAudio()"
+                (click)="muteBrowserAudio()"
+              >
+                Keep Muted
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (
+        (!audioUnlocked() || soundService.autoplayBlocked()) &&
+        !soundService.isMuted() &&
+        !showBrowserAudioModal()
+      ) {
+        <button type="button" class="kds-audio-unlock-banner" (click)="acceptBrowserAudio()">
           <i class="ph ph-bell-ringing"></i>
           <span>Tap here to enable kitchen order sound alerts in this browser</span>
         </button>
@@ -329,6 +377,143 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
         color: var(--color-crimson);
         font-size: 0.85rem;
         font-weight: 700;
+      }
+
+      .kds-audio-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 1200;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.25rem;
+        background: rgba(15, 23, 42, 0.56);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+      }
+
+      .kds-audio-modal-card {
+        width: 100%;
+        max-width: 26rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 0.85rem;
+        padding: 1.75rem 1.5rem 1.5rem;
+        border-radius: 1.25rem;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+        animation: kdsModalIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      @keyframes kdsModalIn {
+        from {
+          opacity: 0;
+          transform: translateY(10px) scale(0.97);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      .kds-audio-modal-icon {
+        width: 3.25rem;
+        height: 3.25rem;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: color-mix(in srgb, var(--color-crimson) 14%, transparent);
+        color: var(--color-crimson);
+        font-size: 1.5rem;
+      }
+
+      .kds-audio-modal-title {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--color-text-primary);
+      }
+
+      .kds-audio-modal-desc {
+        margin: 0;
+        font-size: 0.88rem;
+        line-height: 1.5;
+        color: var(--color-text-muted);
+      }
+
+      .kds-audio-modal-error {
+        margin: 0;
+        padding: 0.55rem 0.75rem;
+        border-radius: 0.6rem;
+        background: color-mix(in srgb, var(--color-crimson) 12%, transparent);
+        color: var(--color-crimson);
+        font-size: 0.8rem;
+        font-weight: 600;
+      }
+
+      .kds-audio-modal-actions {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+        margin-top: 0.35rem;
+      }
+
+      .kds-audio-accept-btn {
+        width: 100%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        padding: 0.8rem 1.1rem;
+        border: none;
+        border-radius: 0.85rem;
+        background: var(--color-crimson);
+        color: #ffffff;
+        font-size: 0.92rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition:
+          transform 100ms ease,
+          filter 140ms ease;
+
+        &:hover:not(:disabled) {
+          filter: brightness(1.06);
+        }
+
+        &:active:not(:disabled) {
+          transform: scale(0.98);
+        }
+
+        &:disabled {
+          opacity: 0.7;
+          cursor: wait;
+        }
+      }
+
+      .kds-audio-mute-btn {
+        width: 100%;
+        padding: 0.65rem 1rem;
+        border-radius: 0.85rem;
+        border: 1px solid var(--color-border);
+        background: transparent;
+        color: var(--color-text-muted);
+        font-size: 0.84rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background-color 140ms ease,
+          color 140ms ease;
+
+        &:hover:not(:disabled) {
+          background: var(--color-bg);
+          color: var(--color-text-primary);
+        }
       }
 
       .kds-audio-unlock-banner {
@@ -696,7 +881,8 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
         .kds-icon-btn,
         .kds-back-link,
         .kot-card,
-        .kot-bump-btn {
+        .kot-bump-btn,
+        .kds-audio-modal-card {
           transition: none;
           animation: none;
         }
@@ -718,8 +904,17 @@ export class KdsBoardComponent {
 
   readonly activeFilter = signal<KdsFilter>('ALL');
   readonly audioUnlocked = signal<boolean>(false);
+  readonly unlockingAudio = signal<boolean>(false);
+  readonly audioUnlockError = signal<string>('');
   readonly isKiosk = signal<boolean>(
     typeof window !== 'undefined' && window.location.search.includes('kiosk=1'),
+  );
+  readonly showBrowserAudioModal = computed(
+    () =>
+      this.isBrowserEnvironment() &&
+      this.isKdsLogin() &&
+      (!this.audioUnlocked() || this.soundService.autoplayBlocked()) &&
+      !this.soundService.isMuted(),
   );
   private readonly nowTick = signal<number>(Date.now());
   private readonly knownOrderIds = new Set<string>();
@@ -761,23 +956,6 @@ export class KdsBoardComponent {
     const timer = setInterval(() => this.nowTick.set(Date.now()), 15000);
     this.destroyRef.onDestroy(() => clearInterval(timer));
 
-    if (typeof window !== 'undefined') {
-      const markUnlocked = () => {
-        if (!this.audioUnlocked() || this.soundService.autoplayBlocked()) {
-          this.audioUnlocked.set(true);
-          if (this.soundService.autoplayBlocked() && !this.soundService.isMuted()) {
-            this.soundService.playPreview();
-          }
-        }
-      };
-      window.addEventListener('pointerdown', markUnlocked, { once: true });
-      window.addEventListener('keydown', markUnlocked, { once: true });
-      this.destroyRef.onDestroy(() => {
-        window.removeEventListener('pointerdown', markUnlocked);
-        window.removeEventListener('keydown', markUnlocked);
-      });
-    }
-
     effect(() => {
       const current = this.activeKitchenOrders();
       if (!this.initializedOrders) {
@@ -810,11 +988,45 @@ export class KdsBoardComponent {
     return this.newlyArrivedIds()?.has(order.id) || this.elapsedMinutes(order.createdAt) < 3;
   }
 
+  isBrowserEnvironment(): boolean {
+    if (typeof window === 'undefined') return false;
+    const w = window as unknown as { __TAURI__?: unknown; __TAURI_INTERNALS__?: unknown };
+    return !w.__TAURI__ && !w.__TAURI_INTERNALS__;
+  }
+
+  isKdsLogin(): boolean {
+    if (!this.auth.isAuthenticated()) return false;
+    const role = this.auth.staffRole().toUpperCase();
+    return this.auth.isChef() || role === 'SOUS_CHEF';
+  }
+
+  async acceptBrowserAudio(): Promise<void> {
+    if (this.unlockingAudio()) return;
+    this.unlockingAudio.set(true);
+    this.audioUnlockError.set('');
+    try {
+      const ok = await this.soundService.unlockForBrowser();
+      if (ok) {
+        this.audioUnlocked.set(true);
+        this.toastService.success('Kitchen audio alerts enabled');
+      } else {
+        this.audioUnlockError.set(
+          'Browser blocked audio playback. Click Accept again or allow Sound in site settings.',
+        );
+      }
+    } finally {
+      this.unlockingAudio.set(false);
+    }
+  }
+
+  muteBrowserAudio(): void {
+    this.soundService.setMuted(true);
+    this.audioUnlockError.set('');
+  }
+
   unlockKitchenAudio(): void {
     if (!this.audioUnlocked() && !this.soundService.isMuted()) {
-      this.audioUnlocked.set(true);
-      this.soundService.playPreview();
-      this.toastService.success('Kitchen audio alerts enabled');
+      void this.acceptBrowserAudio();
       return;
     }
     this.soundService.toggleMute();

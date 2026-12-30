@@ -151,6 +151,7 @@ export class SoundService {
   readonly hasCustomSound = signal<boolean>(Boolean(this.loadCustomData()));
 
   private audioEl: HTMLAudioElement | null = null;
+  private audioCtx: AudioContext | null = null;
   private activeSrc = '';
   private lastPlayedTime = 0;
   private readonly encodedCache = new Map<string, string>();
@@ -276,6 +277,69 @@ export class SoundService {
   playPreview(id = this.selectedSoundId()): void {
     if (typeof window === 'undefined') return;
     this.playAudio(id);
+  }
+
+  /**
+   * Unlocks browser audio playback inside an explicit user gesture (Accept button).
+   * Resumes a shared AudioContext and plays the configured chime, returning true
+   * only when the browser permits playback.
+   */
+  async unlockForBrowser(): Promise<boolean> {
+    if (typeof window === 'undefined') return false;
+    this.setMuted(false);
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        if (!this.audioCtx) {
+          this.audioCtx = new AudioCtx();
+        }
+        if (this.audioCtx.state === 'suspended') {
+          await this.audioCtx.resume();
+        }
+      }
+    } catch {
+      // Ignore AudioContext errors and fall back to HTMLAudioElement unlock
+    }
+
+    try {
+      this.syncAudioElement(this.selectedSoundId());
+      if (!this.audioEl) return false;
+      this.audioEl.currentTime = 0;
+      await this.audioEl.play();
+      this.autoplayBlocked.set(false);
+      return true;
+    } catch (err: unknown) {
+      const name =
+        err && typeof err === 'object' && 'name' in err
+          ? String((err as { name: unknown }).name)
+          : '';
+      if (name === 'NotAllowedError') {
+        this.autoplayBlocked.set(true);
+        return false;
+      }
+      if (this.activeSrc !== CHIME_WAV_BASE64) {
+        try {
+          this.audioEl = new Audio(CHIME_WAV_BASE64);
+          this.audioEl.volume = this.volume();
+          this.activeSrc = CHIME_WAV_BASE64;
+          await this.audioEl.play();
+          this.autoplayBlocked.set(false);
+          return true;
+        } catch (fallbackErr: unknown) {
+          const fbName =
+            fallbackErr && typeof fallbackErr === 'object' && 'name' in fallbackErr
+              ? String((fallbackErr as { name: unknown }).name)
+              : '';
+          if (fbName === 'NotAllowedError') {
+            this.autoplayBlocked.set(true);
+          }
+          return false;
+        }
+      }
+      return false;
+    }
   }
 
   playOrderArrivalSound(): void {

@@ -91,4 +91,26 @@ describe('KdsBoardComponent helpers', () => {
       }),
     ).toBe('Half · Extra Spicy · +Mint Chutney');
   });
+
+  it('detects KDS login roles and browser vs Tauri environment', () => {
+    const mockAuth = (authenticated: boolean, role: string, chef: boolean) => ({
+      auth: {
+        isAuthenticated: () => authenticated,
+        staffRole: () => role,
+        isChef: () => chef,
+      },
+    });
+    expect(kds.isKdsLogin.call(mockAuth(false, 'CHEF', true))).toBe(false);
+    expect(kds.isKdsLogin.call(mockAuth(true, 'ADMIN', false))).toBe(false);
+    expect(kds.isKdsLogin.call(mockAuth(true, 'HEAD CHEF (KDS)', true))).toBe(true);
+    expect(kds.isKdsLogin.call(mockAuth(true, 'SOUS_CHEF', false))).toBe(true);
+
+    expect(kds.isBrowserEnvironment()).toBe(true);
+    (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    try {
+      expect(kds.isBrowserEnvironment()).toBe(false);
+    } finally {
+      delete (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+    }
+  });
 });

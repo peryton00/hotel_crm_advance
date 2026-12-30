@@ -46,4 +46,11 @@ describe('SoundService', () => {
     expect(service.selectedSoundId()).toBe('default-notification');
     expect(service.hasCustomSound()).toBe(false);
   });
+
+  it('unlockForBrowser unmutes and resolves cleanly in test environment', async () => {
+    service.setMuted(true);
+    const result = await service.unlockForBrowser();
+    expect(service.isMuted()).toBe(false);
+    expect(typeof result).toBe('boolean');
+  });
 });
