@@ -652,6 +652,50 @@ fn load_or_create_session_secret(directory: &Path) -> String {
 }
 
 /// Serve the SQLite-backed desktop endpoints on the till's loopback interface.
+fn detect_lan_ipv4() -> Option<String> {
+    let sock = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect("192.168.1.1:80").ok()?;
+    let addr = sock.local_addr().ok()?;
+    Some(addr.ip().to_string())
+}
+
+fn resolve_web_dist_dir() -> Option<PathBuf> {
+    if let Ok(custom) = std::env::var("HOTEL_CRM_WEB_DIR") {
+        let p = PathBuf::from(custom);
+        if p.join("index.html").is_file() {
+            return Some(p);
+        }
+    }
+    for rel in [
+        "frontend/restaurant-web/dist/restaurant-web/browser",
+        "../frontend/restaurant-web/dist/restaurant-web/browser",
+        "../../frontend/restaurant-web/dist/restaurant-web/browser",
+    ] {
+        let p = PathBuf::from(rel);
+        if p.join("index.html").is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn mime_for_path(path: &Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()).unwrap_or("") {
+        "html" => "text/html; charset=utf-8",
+        "js" | "mjs" => "application/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" | "webmanifest" => "application/json; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "ico" => "image/x-icon",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        _ => "application/octet-stream",
+    }
+}
+
 pub async fn serve(
     directory: &Path,
     shutdown: tokio::sync::oneshot::Receiver<()>,
@@ -666,6 +710,67 @@ pub async fn serve(
         Ok(Json(serde_json::json!({"status":"ok","database":"sqlite"})))
     }
 
+    async fn lan_info(State(pool): State<SqlitePool>) -> Json<serde_json::Value> {
+        let ip = detect_lan_ipv4().unwrap_or_else(|| "127.0.0.1".to_string());
+        let _ = pool;
+        Json(serde_json::json!({
+            "success": true,
+            "data": {
+                "lan_ip": ip,
+                "port": 3000,
+                "kds_url": format!("http://{ip}:3000/admin/kds?kiosk=1")
+            }
+        }))
+    }
+
+    async fn lan_fallback(
+        method: axum::http::Method,
+        uri: axum::http::Uri,
+    ) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        let path = uri.path();
+        if path.starts_with("/api/") || method != axum::http::Method::GET {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({
+                    "error": {"message": "This operation is not available on the SQLite backend yet."}
+                })),
+            )
+                .into_response();
+        }
+        let Some(root) = resolve_web_dist_dir() else {
+            return (
+                StatusCode::NOT_FOUND,
+                "KDS web bundle not found. Run `npm run build:desktop` first.",
+            )
+                .into_response();
+        };
+        let rel = path.trim_start_matches('/');
+        let candidate = if rel.is_empty() {
+            root.join("index.html")
+        } else {
+            let mut safe = root.clone();
+            for seg in rel.split('/') {
+                if seg.is_empty() || seg == "." || seg == ".." || seg.contains('\\') {
+                    return StatusCode::BAD_REQUEST.into_response();
+                }
+                safe.push(seg);
+            }
+            if safe.is_file() {
+                safe
+            } else {
+                root.join("index.html")
+            }
+        };
+        match tokio::fs::read(&candidate).await {
+            Ok(bytes) => {
+                let ctype = mime_for_path(&candidate);
+                ([(axum::http::header::CONTENT_TYPE, ctype)], bytes).into_response()
+            }
+            Err(_) => StatusCode::NOT_FOUND.into_response(),
+        }
+    }
+
     let pool = open(directory).await?;
     let worker_pool = pool.clone();
     let backup_pool = pool.clone();
@@ -674,16 +779,32 @@ pub async fn serve(
     let session_secret = load_or_create_session_secret(directory);
     let staff = crate::sqlite_staff::routes_with_secret(pool.clone(), session_secret);
     let router = Router::new()
-        .route("/api/v1/health", get(health)).route("/health",get(health)).route("/health/live",get(crate::routes::health::liveness)).route("/health/ready",get(health)).route("/api/v1/health/live",get(crate::routes::health::liveness)).route("/api/v1/health/ready",get(health))
-        .fallback(|| async {
-            (StatusCode::SERVICE_UNAVAILABLE, Json(serde_json::json!({
-                "error": {"message": "This operation is not available on the SQLite backend yet."}
-            })))
-        })
+        .route("/api/v1/health", get(health))
+        .route("/health", get(health))
+        .route("/health/live", get(crate::routes::health::liveness))
+        .route("/health/ready", get(health))
+        .route("/api/v1/health/live", get(crate::routes::health::liveness))
+        .route("/api/v1/health/ready", get(health))
+        .route("/api/v1/system/lan-info", get(lan_info))
+        .fallback(lan_fallback)
         .with_state(pool)
         .merge(staff)
-        .layer(tower_http::cors::CorsLayer::new().allow_origin(["http://localhost:4200","http://127.0.0.1:4200","http://tauri.localhost","https://tauri.localhost","tauri://localhost"].map(|s| s.parse::<axum::http::HeaderValue>().unwrap())).allow_methods(tower_http::cors::Any).allow_headers(tower_http::cors::Any));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
+        .layer(
+            tower_http::cors::CorsLayer::new()
+                .allow_origin(
+                    [
+                        "http://localhost:4200",
+                        "http://127.0.0.1:4200",
+                        "http://tauri.localhost",
+                        "https://tauri.localhost",
+                        "tauri://localhost",
+                    ]
+                    .map(|s| s.parse::<axum::http::HeaderValue>().unwrap()),
+                )
+                .allow_methods(tower_http::cors::Any)
+                .allow_headers(tower_http::cors::Any),
+        );
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await?;
     let worker = match (
         std::env::var("DEVICE_SYNC_URL"),
         std::env::var("DEVICE_SYNC_TOKEN"),

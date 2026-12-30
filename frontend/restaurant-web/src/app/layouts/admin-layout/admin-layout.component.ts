@@ -23,517 +23,526 @@ import { WhatsAppBridgeService } from '../../core/services/whatsapp-bridge.servi
       [class.theme-dark]="themeService.isDark()"
     >
       <!-- Mobile Overlay for Drawer -->
-      @if (isMobileMenuOpen()) {
+      @if (isMobileMenuOpen() && !isKioskMode()) {
         <div class="drawer-backdrop" (click)="toggleMobileMenu()"></div>
       }
 
       <!-- Admin Sidebar -->
-      <aside class="admin-sidebar" [class.mobile-open]="isMobileMenuOpen()">
-        <div class="sidebar-brand">
-          <div class="brand-crest" [attr.title]="restaurant()?.name || 'GuruKripa Dhaba'">
-            <img [src]="logoUrl()" alt="Restaurant Logo" class="brand-logo-img" />
+      @if (!isKioskMode()) {
+        <aside class="admin-sidebar" [class.mobile-open]="isMobileMenuOpen()">
+          <div class="sidebar-brand">
+            <div class="brand-crest" [attr.title]="restaurant()?.name || 'GuruKripa Dhaba'">
+              <img [src]="logoUrl()" alt="Restaurant Logo" class="brand-logo-img" />
+            </div>
+            <div class="brand-info">
+              <span class="brand-title">{{ restaurant()?.name || 'GuruKripa Dhaba' }}</span>
+              <span class="brand-badge">ADMIN CRM</span>
+            </div>
+            <button
+              class="collapse-toggle"
+              (click)="toggleSidebar()"
+              [attr.title]="isSidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
+              [attr.aria-label]="isSidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
+            >
+              <i class="ph ph-sidebar-simple"></i>
+            </button>
+            <button
+              class="mobile-close-btn"
+              (click)="toggleMobileMenu()"
+              aria-label="Close navigation"
+            >
+              <i class="ph ph-x"></i>
+            </button>
           </div>
-          <div class="brand-info">
-            <span class="brand-title">{{ restaurant()?.name || 'GuruKripa Dhaba' }}</span>
-            <span class="brand-badge">ADMIN CRM</span>
-          </div>
-          <button
-            class="collapse-toggle"
-            (click)="toggleSidebar()"
-            [attr.title]="isSidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
-            [attr.aria-label]="isSidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
-          >
-            <i class="ph ph-sidebar-simple"></i>
-          </button>
-          <button
-            class="mobile-close-btn"
-            (click)="toggleMobileMenu()"
-            aria-label="Close navigation"
-          >
-            <i class="ph ph-x"></i>
-          </button>
-        </div>
 
-        <nav class="sidebar-nav">
-          <div class="nav-group-label">OPERATIONS</div>
+          <nav class="sidebar-nav">
+            <div class="nav-group-label">OPERATIONS</div>
 
-          @if (auth.canAccess('dashboard')) {
-            <a
-              routerLink="/admin/dashboard"
-              routerLinkActive="active"
-              class="nav-item"
-              (click)="closeMobileMenu()"
-              [attr.title]="isSidebarCollapsed() ? 'Dashboard' : null"
-            >
-              <i class="ph ph-chart-pie-slice"></i>
-              <span class="nav-text">Dashboard</span>
-            </a>
-          }
-
-          @if (auth.canAccess('orders')) {
-            <a
-              routerLink="/admin/orders"
-              routerLinkActive="active"
-              class="nav-item"
-              (click)="closeMobileMenu()"
-              [attr.title]="
-                isSidebarCollapsed() ? 'Live Orders (' + activeOrdersCount() + ' active)' : null
-              "
-            >
-              <i class="ph ph-receipt"></i>
-              <span class="nav-text">Live Orders</span>
-              @if (activeOrdersCount() > 0) {
-                <span
-                  class="live-pill"
-                  [attr.title]="activeOrdersCount() + ' active orders in queue'"
-                >
-                  {{ activeOrdersCount() }}
-                </span>
-                <span class="live-dot" [attr.title]="activeOrdersCount() + ' active orders'"></span>
-              }
-            </a>
-          }
-
-          @if (auth.canAccess('kds')) {
-            <a
-              routerLink="/admin/kds"
-              routerLinkActive="active"
-              class="nav-item"
-              (click)="closeMobileMenu()"
-              [attr.title]="isSidebarCollapsed() ? 'Kitchen Display (F6)' : null"
-            >
-              <i class="ph ph-cooking-pot"></i>
-              <span class="nav-text">Kitchen Display</span>
-            </a>
-          }
-
-          @if (auth.canAccess('tables')) {
-            <a
-              routerLink="/admin/tables"
-              routerLinkActive="active"
-              class="nav-item"
-              (click)="closeMobileMenu()"
-              [attr.title]="
-                isSidebarCollapsed()
-                  ? 'Tables & QR' +
-                    (incomingReservationsCount() > 0
-                      ? ' (' + incomingReservationsCount() + ' reservations)'
-                      : '')
-                  : null
-              "
-            >
-              <i class="ph ph-qr-code"></i>
-              <span class="nav-text">Tables & QR</span>
-              @if (incomingReservationsCount() > 0) {
-                <span
-                  class="live-pill"
-                  [attr.title]="incomingReservationsCount() + ' table reservations'"
-                >
-                  {{ incomingReservationsCount() }}
-                </span>
-                <span
-                  class="live-dot"
-                  [attr.title]="incomingReservationsCount() + ' reservations'"
-                ></span>
-              }
-            </a>
-          }
-
-          @if (auth.canAccess('menu')) {
-            <a
-              routerLink="/admin/menu"
-              routerLinkActive="active"
-              class="nav-item"
-              (click)="closeMobileMenu()"
-              [attr.title]="isSidebarCollapsed() ? 'Menu Catalog' : null"
-            >
-              <i class="ph ph-book-open"></i>
-              <span class="nav-text">Menu Catalog</span>
-            </a>
-          }
-
-          @if (auth.canAccess('inventory')) {
-            <a
-              routerLink="/admin/inventory"
-              routerLinkActive="active"
-              class="nav-item"
-              (click)="closeMobileMenu()"
-              [attr.title]="isSidebarCollapsed() ? 'Inventory & Recipes' : null"
-            >
-              <i class="ph ph-package"></i>
-              <span class="nav-text">Inventory & Recipes</span>
-            </a>
-          }
-
-          @if (auth.canAccess('billing')) {
-            <a
-              routerLink="/admin/billing"
-              routerLinkActive="active"
-              class="nav-item"
-              (click)="closeMobileMenu()"
-              [attr.title]="isSidebarCollapsed() ? 'Billing & Invoices' : null"
-            >
-              <i class="ph ph-currency-inr"></i>
-              <span class="nav-text">Billing & Invoices</span>
-            </a>
-          }
-
-          @if (hasGuestSection()) {
-            <div class="nav-group-label">GUEST EXPERIENCE</div>
-
-            @if (auth.canAccess('customers')) {
+            @if (auth.canAccess('dashboard')) {
               <a
-                routerLink="/admin/customers"
+                routerLink="/admin/dashboard"
                 routerLinkActive="active"
                 class="nav-item"
                 (click)="closeMobileMenu()"
-                [attr.title]="isSidebarCollapsed() ? 'Customers' : null"
+                [attr.title]="isSidebarCollapsed() ? 'Dashboard' : null"
               >
-                <i class="ph ph-users"></i>
-                <span class="nav-text">Customers</span>
+                <i class="ph ph-chart-pie-slice"></i>
+                <span class="nav-text">Dashboard</span>
               </a>
             }
 
-            @if (auth.canAccess('coupons')) {
+            @if (auth.canAccess('orders')) {
               <a
-                routerLink="/admin/coupons"
-                routerLinkActive="active"
-                class="nav-item"
-                (click)="closeMobileMenu()"
-                [attr.title]="isSidebarCollapsed() ? 'Coupons & Offers' : null"
-              >
-                <i class="ph ph-tag"></i>
-                <span class="nav-text">Coupons & Offers</span>
-              </a>
-            }
-
-            @if (auth.canAccess('reservations')) {
-              <a
-                routerLink="/admin/reservations"
+                routerLink="/admin/orders"
                 routerLinkActive="active"
                 class="nav-item"
                 (click)="closeMobileMenu()"
                 [attr.title]="
-                  isSidebarCollapsed()
-                    ? 'Reservations' +
-                      (incomingReservationsCount() > 0
-                        ? ' (' + incomingReservationsCount() + ' incoming)'
-                        : '')
-                    : null
+                  isSidebarCollapsed() ? 'Live Orders (' + activeOrdersCount() + ' active)' : null
                 "
               >
-                <i class="ph ph-calendar-check"></i>
-                <span class="nav-text">Reservations</span>
-                @if (incomingReservationsCount() > 0) {
+                <i class="ph ph-receipt"></i>
+                <span class="nav-text">Live Orders</span>
+                @if (activeOrdersCount() > 0) {
                   <span
                     class="live-pill"
-                    [attr.title]="incomingReservationsCount() + ' incoming reservations'"
+                    [attr.title]="activeOrdersCount() + ' active orders in queue'"
                   >
-                    {{ incomingReservationsCount() }}
+                    {{ activeOrdersCount() }}
                   </span>
                   <span
                     class="live-dot"
-                    [attr.title]="incomingReservationsCount() + ' incoming reservations'"
+                    [attr.title]="activeOrdersCount() + ' active orders'"
                   ></span>
                 }
               </a>
             }
 
-            @if (auth.canAccess('loyalty')) {
+            @if (auth.canAccess('kds')) {
               <a
-                routerLink="/admin/loyalty"
+                routerLink="/admin/kds"
                 routerLinkActive="active"
                 class="nav-item"
                 (click)="closeMobileMenu()"
-                [attr.title]="isSidebarCollapsed() ? 'Loyalty Program' : null"
+                [attr.title]="isSidebarCollapsed() ? 'Kitchen Display (F6)' : null"
               >
-                <i class="ph ph-crown"></i>
-                <span class="nav-text">Loyalty Program</span>
+                <i class="ph ph-cooking-pot"></i>
+                <span class="nav-text">Kitchen Display</span>
               </a>
             }
 
-            @if (auth.canAccess('feedback')) {
+            @if (auth.canAccess('tables')) {
               <a
-                routerLink="/admin/feedback"
+                routerLink="/admin/tables"
                 routerLinkActive="active"
                 class="nav-item"
                 (click)="closeMobileMenu()"
-                [attr.title]="isSidebarCollapsed() ? 'Feedback & Reviews' : null"
+                [attr.title]="
+                  isSidebarCollapsed()
+                    ? 'Tables & QR' +
+                      (incomingReservationsCount() > 0
+                        ? ' (' + incomingReservationsCount() + ' reservations)'
+                        : '')
+                    : null
+                "
               >
-                <i class="ph ph-star"></i>
-                <span class="nav-text">Feedback & Reviews</span>
+                <i class="ph ph-qr-code"></i>
+                <span class="nav-text">Tables & QR</span>
+                @if (incomingReservationsCount() > 0) {
+                  <span
+                    class="live-pill"
+                    [attr.title]="incomingReservationsCount() + ' table reservations'"
+                  >
+                    {{ incomingReservationsCount() }}
+                  </span>
+                  <span
+                    class="live-dot"
+                    [attr.title]="incomingReservationsCount() + ' reservations'"
+                  ></span>
+                }
               </a>
             }
-          }
 
-          @if (hasManagementSection()) {
-            <div class="nav-group-label">MANAGEMENT</div>
-
-            @if (auth.canAccess('reports')) {
+            @if (auth.canAccess('menu')) {
               <a
-                routerLink="/admin/reports"
+                routerLink="/admin/menu"
                 routerLinkActive="active"
                 class="nav-item"
                 (click)="closeMobileMenu()"
-                [attr.title]="isSidebarCollapsed() ? 'Reports & Analytics' : null"
+                [attr.title]="isSidebarCollapsed() ? 'Menu Catalog' : null"
               >
-                <i class="ph ph-chart-line-up"></i>
-                <span class="nav-text">Reports & Analytics</span>
+                <i class="ph ph-book-open"></i>
+                <span class="nav-text">Menu Catalog</span>
               </a>
             }
 
-            @if (auth.canAccess('staff')) {
+            @if (auth.canAccess('inventory')) {
               <a
-                routerLink="/admin/staff"
+                routerLink="/admin/inventory"
                 routerLinkActive="active"
                 class="nav-item"
                 (click)="closeMobileMenu()"
-                [attr.title]="isSidebarCollapsed() ? 'Staff Directory' : null"
+                [attr.title]="isSidebarCollapsed() ? 'Inventory & Recipes' : null"
               >
-                <i class="ph ph-identification-badge"></i>
-                <span class="nav-text">Staff Directory</span>
+                <i class="ph ph-package"></i>
+                <span class="nav-text">Inventory & Recipes</span>
               </a>
             }
 
-            @if (auth.canAccess('settings')) {
+            @if (auth.canAccess('billing')) {
               <a
-                routerLink="/admin/settings"
+                routerLink="/admin/billing"
                 routerLinkActive="active"
                 class="nav-item"
                 (click)="closeMobileMenu()"
-                [attr.title]="isSidebarCollapsed() ? 'Settings & Reset' : null"
+                [attr.title]="isSidebarCollapsed() ? 'Billing & Invoices' : null"
               >
-                <i class="ph ph-gear"></i>
-                <span class="nav-text">Settings & Reset</span>
+                <i class="ph ph-currency-inr"></i>
+                <span class="nav-text">Billing & Invoices</span>
               </a>
             }
-          }
-        </nav>
 
-        <div class="sidebar-footer">
-          <div class="sidebar-footer-info">
-            <span class="terminal-tag">POS Terminal</span>
-            <span
-              class="cloud-status"
-              [class.state-online]="syncState() === 'ONLINE'"
-              [class.state-local-only]="syncState() === 'LOCAL_ONLY'"
-              [class.state-syncing]="syncState() === 'SYNCING'"
-              [class.state-sync-delayed]="syncState() === 'SYNC_DELAYED'"
-              [class.state-backend-unavailable]="syncState() === 'BACKEND_UNAVAILABLE'"
-            >
-              <span class="status-pip"></span>
-              <span>{{ syncLabel() }}</span>
-            </span>
-          </div>
-        </div>
-      </aside>
+            @if (hasGuestSection()) {
+              <div class="nav-group-label">GUEST EXPERIENCE</div>
 
-      <!-- Main Workspace -->
-      <div class="admin-main">
-        <!-- Top Navigation Bar -->
-        <header class="admin-topbar">
-          <div class="topbar-left">
-            <button
-              class="mobile-toggle-btn"
-              (click)="toggleMobileMenu()"
-              aria-label="Open navigation menu"
-            >
-              <i class="ph ph-list"></i>
-            </button>
-            <div class="restaurant-indicator">
+              @if (auth.canAccess('customers')) {
+                <a
+                  routerLink="/admin/customers"
+                  routerLinkActive="active"
+                  class="nav-item"
+                  (click)="closeMobileMenu()"
+                  [attr.title]="isSidebarCollapsed() ? 'Customers' : null"
+                >
+                  <i class="ph ph-users"></i>
+                  <span class="nav-text">Customers</span>
+                </a>
+              }
+
+              @if (auth.canAccess('coupons')) {
+                <a
+                  routerLink="/admin/coupons"
+                  routerLinkActive="active"
+                  class="nav-item"
+                  (click)="closeMobileMenu()"
+                  [attr.title]="isSidebarCollapsed() ? 'Coupons & Offers' : null"
+                >
+                  <i class="ph ph-tag"></i>
+                  <span class="nav-text">Coupons & Offers</span>
+                </a>
+              }
+
+              @if (auth.canAccess('reservations')) {
+                <a
+                  routerLink="/admin/reservations"
+                  routerLinkActive="active"
+                  class="nav-item"
+                  (click)="closeMobileMenu()"
+                  [attr.title]="
+                    isSidebarCollapsed()
+                      ? 'Reservations' +
+                        (incomingReservationsCount() > 0
+                          ? ' (' + incomingReservationsCount() + ' incoming)'
+                          : '')
+                      : null
+                  "
+                >
+                  <i class="ph ph-calendar-check"></i>
+                  <span class="nav-text">Reservations</span>
+                  @if (incomingReservationsCount() > 0) {
+                    <span
+                      class="live-pill"
+                      [attr.title]="incomingReservationsCount() + ' incoming reservations'"
+                    >
+                      {{ incomingReservationsCount() }}
+                    </span>
+                    <span
+                      class="live-dot"
+                      [attr.title]="incomingReservationsCount() + ' incoming reservations'"
+                    ></span>
+                  }
+                </a>
+              }
+
+              @if (auth.canAccess('loyalty')) {
+                <a
+                  routerLink="/admin/loyalty"
+                  routerLinkActive="active"
+                  class="nav-item"
+                  (click)="closeMobileMenu()"
+                  [attr.title]="isSidebarCollapsed() ? 'Loyalty Program' : null"
+                >
+                  <i class="ph ph-crown"></i>
+                  <span class="nav-text">Loyalty Program</span>
+                </a>
+              }
+
+              @if (auth.canAccess('feedback')) {
+                <a
+                  routerLink="/admin/feedback"
+                  routerLinkActive="active"
+                  class="nav-item"
+                  (click)="closeMobileMenu()"
+                  [attr.title]="isSidebarCollapsed() ? 'Feedback & Reviews' : null"
+                >
+                  <i class="ph ph-star"></i>
+                  <span class="nav-text">Feedback & Reviews</span>
+                </a>
+              }
+            }
+
+            @if (hasManagementSection()) {
+              <div class="nav-group-label">MANAGEMENT</div>
+
+              @if (auth.canAccess('reports')) {
+                <a
+                  routerLink="/admin/reports"
+                  routerLinkActive="active"
+                  class="nav-item"
+                  (click)="closeMobileMenu()"
+                  [attr.title]="isSidebarCollapsed() ? 'Reports & Analytics' : null"
+                >
+                  <i class="ph ph-chart-line-up"></i>
+                  <span class="nav-text">Reports & Analytics</span>
+                </a>
+              }
+
+              @if (auth.canAccess('staff')) {
+                <a
+                  routerLink="/admin/staff"
+                  routerLinkActive="active"
+                  class="nav-item"
+                  (click)="closeMobileMenu()"
+                  [attr.title]="isSidebarCollapsed() ? 'Staff Directory' : null"
+                >
+                  <i class="ph ph-identification-badge"></i>
+                  <span class="nav-text">Staff Directory</span>
+                </a>
+              }
+
+              @if (auth.canAccess('settings')) {
+                <a
+                  routerLink="/admin/settings"
+                  routerLinkActive="active"
+                  class="nav-item"
+                  (click)="closeMobileMenu()"
+                  [attr.title]="isSidebarCollapsed() ? 'Settings & Reset' : null"
+                >
+                  <i class="ph ph-gear"></i>
+                  <span class="nav-text">Settings & Reset</span>
+                </a>
+              }
+            }
+          </nav>
+
+          <div class="sidebar-footer">
+            <div class="sidebar-footer-info">
+              <span class="terminal-tag">POS Terminal</span>
               <span
-                class="connection-status-pill"
+                class="cloud-status"
                 [class.state-online]="syncState() === 'ONLINE'"
                 [class.state-local-only]="syncState() === 'LOCAL_ONLY'"
                 [class.state-syncing]="syncState() === 'SYNCING'"
                 [class.state-sync-delayed]="syncState() === 'SYNC_DELAYED'"
                 [class.state-backend-unavailable]="syncState() === 'BACKEND_UNAVAILABLE'"
-                [attr.title]="syncTooltip()"
               >
-                <span class="connection-dot"></span>
-                <i
-                  class="ph"
-                  [class.ph-cloud-check]="syncState() === 'ONLINE'"
-                  [class.ph-hard-drives]="syncState() === 'LOCAL_ONLY'"
-                  [class.ph-arrows-clockwise]="syncState() === 'SYNCING'"
-                  [class.banner-spin]="syncState() === 'SYNCING'"
-                  [class.ph-warning-circle]="syncState() === 'SYNC_DELAYED'"
-                  [class.ph-wifi-slash]="syncState() === 'BACKEND_UNAVAILABLE'"
-                ></i>
+                <span class="status-pip"></span>
                 <span>{{ syncLabel() }}</span>
               </span>
-
-              @if (syncMetricsText()) {
-                <span class="sync-meta-pill" [attr.title]="syncTooltip()">
-                  {{ syncMetricsText() }}
-                </span>
-              }
-
-              @if (canRetrySync()) {
-                <button
-                  type="button"
-                  class="btn-topbar-retry-sync"
-                  (click)="retrySyncNow()"
-                  [disabled]="isRetryingSync()"
-                  title="Retry failed cloud sync records"
-                >
-                  <i class="ph ph-arrows-clockwise" [class.banner-spin]="isRetryingSync()"></i>
-                  <span>{{ isRetryingSync() ? 'Retrying...' : 'Retry Sync' }}</span>
-                </button>
-              }
             </div>
           </div>
+        </aside>
+      }
 
-          <div class="topbar-right">
-            <!-- Cluster 1: Mode Switcher -->
-            <button
-              type="button"
-              class="mode-toggle-pill"
-              [class.mode-admin]="auth.isAdmin()"
-              [class.mode-staff]="!auth.isAdmin()"
-              (click)="toggleRoleMode()"
-              [attr.title]="
-                auth.isAdmin()
-                  ? 'Super Admin Mode Active (Full CRM Control) — Click to switch to Floor Staff Mode'
-                  : 'Floor Staff Mode Active (Orders & Billing Only) — Click to unlock Admin Mode'
-              "
-              aria-label="Toggle between Admin and Staff Mode"
-            >
-              <span class="mode-pill-badge">
-                <i
-                  class="ph"
-                  [class.ph-crown-simple]="auth.isAdmin()"
-                  [class.ph-users-three]="!auth.isAdmin()"
-                ></i>
-                <span class="mode-pill-title">{{
-                  auth.isAdmin() ? 'Admin Mode' : 'Staff Mode'
-                }}</span>
-              </span>
-              <span class="mode-pill-divider"></span>
-              <span class="mode-pill-action">
-                @if (auth.isAdmin()) {
-                  <span>To Staff</span>
-                  <i class="ph ph-arrow-right"></i>
-                } @else {
-                  <i class="ph ph-lock-key"></i>
-                  <span>Unlock</span>
-                }
-              </span>
-            </button>
-
-            <!-- Cluster 2: Integrated Utility Tool Rack -->
-            <div class="topbar-tool-rack">
-              <!-- Sound Toggle -->
+      <!-- Main Workspace -->
+      <div class="admin-main" [style.margin-left]="isKioskMode() ? '0' : null">
+        <!-- Top Navigation Bar -->
+        @if (!isKioskMode()) {
+          <header class="admin-topbar">
+            <div class="topbar-left">
               <button
-                type="button"
-                class="topbar-tool-btn sound-tool-btn"
-                [class.muted]="soundService.isMuted()"
-                (click)="soundService.toggleMute()"
-                [title]="
-                  !soundService.isMuted()
-                    ? 'Audio chimes active for incoming orders (Click to mute)'
-                    : 'Order audio muted (Click to unmute)'
-                "
-                aria-label="Toggle Order Arrival Sound"
+                class="mobile-toggle-btn"
+                (click)="toggleMobileMenu()"
+                aria-label="Open navigation menu"
               >
-                <i
-                  class="ph"
-                  [class.ph-speaker-high]="!soundService.isMuted()"
-                  [class.ph-speaker-simple-slash]="soundService.isMuted()"
-                ></i>
+                <i class="ph ph-list"></i>
               </button>
-
-              <!-- Theme Switch -->
-              <button
-                type="button"
-                class="topbar-tool-btn theme-tool-btn"
-                (click)="themeService.toggleTheme()"
-                [attr.aria-label]="
-                  themeService.isDark() ? 'Switch to light mode' : 'Switch to dark mode'
-                "
-                [attr.title]="
-                  themeService.isDark() ? 'Switch to light mode' : 'Switch to dark mode'
-                "
-              >
-                <i
-                  class="ph"
-                  [class.ph-sun]="themeService.isDark()"
-                  [class.ph-moon-stars]="!themeService.isDark()"
-                ></i>
-              </button>
-
-              <!-- Keyboard Shortcuts -->
-              <button
-                type="button"
-                class="topbar-tool-btn"
-                (click)="showShortcutsModal.set(true)"
-                title="Keyboard Shortcuts (?)"
-                aria-label="Keyboard Shortcuts"
-              >
-                <i class="ph ph-keyboard"></i>
-              </button>
-
-              <!-- WhatsApp Gateway Live Status & Navigation -->
-              <button
-                type="button"
-                (click)="openWhatsAppSettings()"
-                class="topbar-tool-btn whatsapp-status-btn"
-                [class.status-connected]="whatsAppBridge.connectionStatus() === 'CONNECTED'"
-                [class.status-pairing]="
-                  whatsAppBridge.connectionStatus() === 'SCAN_QR' ||
-                  whatsAppBridge.connectionStatus() === 'CONNECTING'
-                "
-                [class.status-disconnected]="whatsAppBridge.connectionStatus() === 'DISCONNECTED'"
-                [attr.title]="whatsAppButtonTooltip()"
-                aria-label="WhatsApp Gateway Status"
-              >
+              <div class="restaurant-indicator">
                 <span
-                  class="wa-status-dot"
-                  [class.dot-connected]="whatsAppBridge.connectionStatus() === 'CONNECTED'"
-                  [class.dot-pairing]="
+                  class="connection-status-pill"
+                  [class.state-online]="syncState() === 'ONLINE'"
+                  [class.state-local-only]="syncState() === 'LOCAL_ONLY'"
+                  [class.state-syncing]="syncState() === 'SYNCING'"
+                  [class.state-sync-delayed]="syncState() === 'SYNC_DELAYED'"
+                  [class.state-backend-unavailable]="syncState() === 'BACKEND_UNAVAILABLE'"
+                  [attr.title]="syncTooltip()"
+                >
+                  <span class="connection-dot"></span>
+                  <i
+                    class="ph"
+                    [class.ph-cloud-check]="syncState() === 'ONLINE'"
+                    [class.ph-hard-drives]="syncState() === 'LOCAL_ONLY'"
+                    [class.ph-arrows-clockwise]="syncState() === 'SYNCING'"
+                    [class.banner-spin]="syncState() === 'SYNCING'"
+                    [class.ph-warning-circle]="syncState() === 'SYNC_DELAYED'"
+                    [class.ph-wifi-slash]="syncState() === 'BACKEND_UNAVAILABLE'"
+                  ></i>
+                  <span>{{ syncLabel() }}</span>
+                </span>
+
+                @if (syncMetricsText()) {
+                  <span class="sync-meta-pill" [attr.title]="syncTooltip()">
+                    {{ syncMetricsText() }}
+                  </span>
+                }
+
+                @if (canRetrySync()) {
+                  <button
+                    type="button"
+                    class="btn-topbar-retry-sync"
+                    (click)="retrySyncNow()"
+                    [disabled]="isRetryingSync()"
+                    title="Retry failed cloud sync records"
+                  >
+                    <i class="ph ph-arrows-clockwise" [class.banner-spin]="isRetryingSync()"></i>
+                    <span>{{ isRetryingSync() ? 'Retrying...' : 'Retry Sync' }}</span>
+                  </button>
+                }
+              </div>
+            </div>
+
+            <div class="topbar-right">
+              <!-- Cluster 1: Mode Switcher -->
+              <button
+                type="button"
+                class="mode-toggle-pill"
+                [class.mode-admin]="auth.isAdmin()"
+                [class.mode-staff]="!auth.isAdmin()"
+                (click)="toggleRoleMode()"
+                [attr.title]="
+                  auth.isAdmin()
+                    ? 'Super Admin Mode Active (Full CRM Control) — Click to switch to Floor Staff Mode'
+                    : 'Floor Staff Mode Active (Orders & Billing Only) — Click to unlock Admin Mode'
+                "
+                aria-label="Toggle between Admin and Staff Mode"
+              >
+                <span class="mode-pill-badge">
+                  <i
+                    class="ph"
+                    [class.ph-crown-simple]="auth.isAdmin()"
+                    [class.ph-users-three]="!auth.isAdmin()"
+                  ></i>
+                  <span class="mode-pill-title">{{
+                    auth.isAdmin() ? 'Admin Mode' : 'Staff Mode'
+                  }}</span>
+                </span>
+                <span class="mode-pill-divider"></span>
+                <span class="mode-pill-action">
+                  @if (auth.isAdmin()) {
+                    <span>To Staff</span>
+                    <i class="ph ph-arrow-right"></i>
+                  } @else {
+                    <i class="ph ph-lock-key"></i>
+                    <span>Unlock</span>
+                  }
+                </span>
+              </button>
+
+              <!-- Cluster 2: Integrated Utility Tool Rack -->
+              <div class="topbar-tool-rack">
+                <!-- Sound Toggle -->
+                <button
+                  type="button"
+                  class="topbar-tool-btn sound-tool-btn"
+                  [class.muted]="soundService.isMuted()"
+                  (click)="soundService.toggleMute()"
+                  [title]="
+                    !soundService.isMuted()
+                      ? 'Audio chimes active for incoming orders (Click to mute)'
+                      : 'Order audio muted (Click to unmute)'
+                  "
+                  aria-label="Toggle Order Arrival Sound"
+                >
+                  <i
+                    class="ph"
+                    [class.ph-speaker-high]="!soundService.isMuted()"
+                    [class.ph-speaker-simple-slash]="soundService.isMuted()"
+                  ></i>
+                </button>
+
+                <!-- Theme Switch -->
+                <button
+                  type="button"
+                  class="topbar-tool-btn theme-tool-btn"
+                  (click)="themeService.toggleTheme()"
+                  [attr.aria-label]="
+                    themeService.isDark() ? 'Switch to light mode' : 'Switch to dark mode'
+                  "
+                  [attr.title]="
+                    themeService.isDark() ? 'Switch to light mode' : 'Switch to dark mode'
+                  "
+                >
+                  <i
+                    class="ph"
+                    [class.ph-sun]="themeService.isDark()"
+                    [class.ph-moon-stars]="!themeService.isDark()"
+                  ></i>
+                </button>
+
+                <!-- Keyboard Shortcuts -->
+                <button
+                  type="button"
+                  class="topbar-tool-btn"
+                  (click)="showShortcutsModal.set(true)"
+                  title="Keyboard Shortcuts (?)"
+                  aria-label="Keyboard Shortcuts"
+                >
+                  <i class="ph ph-keyboard"></i>
+                </button>
+
+                <!-- WhatsApp Gateway Live Status & Navigation -->
+                <button
+                  type="button"
+                  (click)="openWhatsAppSettings()"
+                  class="topbar-tool-btn whatsapp-status-btn"
+                  [class.status-connected]="whatsAppBridge.connectionStatus() === 'CONNECTED'"
+                  [class.status-pairing]="
                     whatsAppBridge.connectionStatus() === 'SCAN_QR' ||
                     whatsAppBridge.connectionStatus() === 'CONNECTING'
                   "
-                  [class.dot-disconnected]="whatsAppBridge.connectionStatus() === 'DISCONNECTED'"
-                ></span>
-                <i
-                  class="ph"
-                  [class.ph-whatsapp-logo]="whatsAppBridge.connectionStatus() !== 'CONNECTED'"
-                  [class.ph-fill]="whatsAppBridge.connectionStatus() === 'CONNECTED'"
-                  [class.ph-whatsapp-logo]="whatsAppBridge.connectionStatus() === 'CONNECTED'"
-                ></i>
-                <span class="whatsapp-label">{{ whatsAppButtonLabel() }}</span>
-              </button>
-            </div>
-
-            <!-- Cluster 3: User Identity & Session Exit -->
-            <div class="topbar-user-cluster">
-              <div class="avatar-badge" [class.admin-badge]="auth.isAdmin()">
-                <div class="avatar-circle">{{ userInitial() }}</div>
-                <div class="avatar-details">
-                  <span class="avatar-name">{{ userName() }}</span>
+                  [class.status-disconnected]="whatsAppBridge.connectionStatus() === 'DISCONNECTED'"
+                  [attr.title]="whatsAppButtonTooltip()"
+                  aria-label="WhatsApp Gateway Status"
+                >
                   <span
-                    class="avatar-role-text"
-                    [class.role-admin]="auth.isAdmin()"
-                    [class.role-staff]="!auth.isAdmin()"
-                  >
-                    {{ auth.isAdmin() ? 'Full CRM Access' : userRoleBadge() || 'Floor Operations' }}
-                  </span>
-                </div>
+                    class="wa-status-dot"
+                    [class.dot-connected]="whatsAppBridge.connectionStatus() === 'CONNECTED'"
+                    [class.dot-pairing]="
+                      whatsAppBridge.connectionStatus() === 'SCAN_QR' ||
+                      whatsAppBridge.connectionStatus() === 'CONNECTING'
+                    "
+                    [class.dot-disconnected]="whatsAppBridge.connectionStatus() === 'DISCONNECTED'"
+                  ></span>
+                  <i
+                    class="ph"
+                    [class.ph-whatsapp-logo]="whatsAppBridge.connectionStatus() !== 'CONNECTED'"
+                    [class.ph-fill]="whatsAppBridge.connectionStatus() === 'CONNECTED'"
+                    [class.ph-whatsapp-logo]="whatsAppBridge.connectionStatus() === 'CONNECTED'"
+                  ></i>
+                  <span class="whatsapp-label">{{ whatsAppButtonLabel() }}</span>
+                </button>
               </div>
 
-              <!-- Quick Exit Button -->
-              <button
-                (click)="logout()"
-                class="topbar-exit-btn"
-                title="Exit Staff Console"
-                aria-label="Exit Staff Console"
-              >
-                <i class="ph ph-sign-out"></i>
-              </button>
+              <!-- Cluster 3: User Identity & Session Exit -->
+              <div class="topbar-user-cluster">
+                <div class="avatar-badge" [class.admin-badge]="auth.isAdmin()">
+                  <div class="avatar-circle">{{ userInitial() }}</div>
+                  <div class="avatar-details">
+                    <span class="avatar-name">{{ userName() }}</span>
+                    <span
+                      class="avatar-role-text"
+                      [class.role-admin]="auth.isAdmin()"
+                      [class.role-staff]="!auth.isAdmin()"
+                    >
+                      {{
+                        auth.isAdmin() ? 'Full CRM Access' : userRoleBadge() || 'Floor Operations'
+                      }}
+                    </span>
+                  </div>
+                </div>
+
+                <!-- Quick Exit Button -->
+                <button
+                  (click)="logout()"
+                  class="topbar-exit-btn"
+                  title="Exit Staff Console"
+                  aria-label="Exit Staff Console"
+                >
+                  <i class="ph ph-sign-out"></i>
+                </button>
+              </div>
             </div>
-          </div>
-        </header>
+          </header>
+        }
 
         <!-- 5-State Connectivity & Sync Notification Banner -->
         @if (syncState() === 'BACKEND_UNAVAILABLE') {
@@ -2597,6 +2606,15 @@ export class AdminLayoutComponent {
   closeMobileMenu(): void {
     this.isMobileMenuOpen.set(false);
   }
+
+  readonly isKioskMode = computed(() => {
+    void this.currentUrl();
+    return (
+      typeof window !== 'undefined' &&
+      window.location.search.includes('kiosk=1') &&
+      this.router.url.includes('/admin/kds')
+    );
+  });
 
   showAdminPinModal = signal<boolean>(false);
   showShortcutsModal = signal<boolean>(false);

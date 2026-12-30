@@ -2,6 +2,8 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { RestaurantDataService } from '../../../data-access/services/restaurant-data.service';
+import { AdminAuthService } from '../../../core/services/admin-auth.service';
+import { NetworkStatusService } from '../../../core/services/network-status.service';
 import { SoundService } from '../../../core/services/sound.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { Order, OrderItem, OrderStatus } from '../../../core/models/order.model';
@@ -41,7 +43,7 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
             type="button"
             class="kds-icon-btn"
             [class.muted]="soundService.isMuted()"
-            (click)="soundService.toggleMute()"
+            (click)="unlockKitchenAudio()"
             [attr.title]="soundService.isMuted() ? 'Unmute kitchen chime' : 'Mute kitchen chime'"
             aria-label="Toggle kitchen audio alerts"
           >
@@ -50,14 +52,31 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
               [class.ph-speaker-high]="!soundService.isMuted()"
               [class.ph-speaker-simple-slash]="soundService.isMuted()"
             ></i>
+            @if (!audioUnlocked() && !soundService.isMuted()) {
+              <span>Enable Sound</span>
+            }
           </button>
 
-          <a routerLink="/admin/orders" class="kds-back-link">
-            <i class="ph ph-list-bullets"></i>
-            <span>Order Queue</span>
-          </a>
+          @if (isKiosk()) {
+            <button type="button" class="kds-back-link" (click)="auth.logout()">
+              <i class="ph ph-sign-out"></i>
+              <span>Sign Out</span>
+            </button>
+          } @else {
+            <a routerLink="/admin/orders" class="kds-back-link">
+              <i class="ph ph-list-bullets"></i>
+              <span>Order Queue</span>
+            </a>
+          }
         </div>
       </header>
+
+      @if (!network.isOnline()) {
+        <div class="kds-offline-banner" role="status">
+          <i class="ph ph-wifi-slash"></i>
+          <span>Till disconnected — reconnecting automatically over local network...</span>
+        </div>
+      }
 
       @if (filteredOrders().length === 0) {
         <div class="kds-empty">
@@ -268,6 +287,19 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
         &.muted {
           color: var(--color-text-muted);
         }
+      }
+
+      .kds-offline-banner {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.65rem 1rem;
+        border-radius: 0.65rem;
+        background: rgba(194, 24, 7, 0.12);
+        border: 1px solid var(--color-crimson);
+        color: var(--color-crimson);
+        font-size: 0.85rem;
+        font-weight: 700;
       }
 
       .kds-empty {
@@ -526,9 +558,15 @@ export class KdsBoardComponent {
   private readonly dataService = inject(RestaurantDataService);
   private readonly toastService = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
+  readonly auth = inject(AdminAuthService);
+  readonly network = inject(NetworkStatusService);
   readonly soundService = inject(SoundService);
 
   readonly activeFilter = signal<KdsFilter>('ALL');
+  readonly audioUnlocked = signal<boolean>(false);
+  readonly isKiosk = signal<boolean>(
+    typeof window !== 'undefined' && window.location.search.includes('kiosk=1'),
+  );
   private readonly nowTick = signal<number>(Date.now());
 
   readonly filterTabs: { key: KdsFilter; label: string }[] = [
@@ -565,6 +603,16 @@ export class KdsBoardComponent {
   constructor() {
     const timer = setInterval(() => this.nowTick.set(Date.now()), 15000);
     this.destroyRef.onDestroy(() => clearInterval(timer));
+  }
+
+  unlockKitchenAudio(): void {
+    if (!this.audioUnlocked() && !this.soundService.isMuted()) {
+      this.audioUnlocked.set(true);
+      this.toastService.success('Kitchen audio alerts enabled');
+      return;
+    }
+    this.soundService.toggleMute();
+    this.audioUnlocked.set(!this.soundService.isMuted());
   }
 
   tabCount(key: KdsFilter): number {
