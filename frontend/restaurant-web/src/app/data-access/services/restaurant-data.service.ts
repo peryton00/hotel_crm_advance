@@ -611,6 +611,7 @@ export class RestaurantDataService {
           this.loadAuthoritativeData();
           this.startSyncStatusPolling();
           this.connectOrderWebSocket();
+          this.connectOrderSse();
           void this.refreshSyncStatus();
           this.recordAuditLog({
             actorRole: (evt.user.role as any) || 'STAFF',
@@ -3002,6 +3003,8 @@ export class RestaurantDataService {
   }
 
   private orderWs: WebSocket | null = null;
+  private sseAbort: AbortController | null = null;
+  private sseReconnectTimer: any = null;
   private wsReconnectTimer: any = null;
 
   private setupRealtimeListeners(): void {
@@ -3018,8 +3021,9 @@ export class RestaurantDataService {
       }
     }
 
-    // Connect to WebSocket backend for cross-origin customer site orders
+    // Connect to WebSocket & SSE backend streams for cross-origin and LAN real-time updates
     this.connectOrderWebSocket();
+    this.connectOrderSse();
 
     if (typeof window !== 'undefined' && typeof setInterval !== 'undefined') {
       // 15s pulse to keep restaurant POS online status fresh in cloud gateway
@@ -3065,33 +3069,7 @@ export class RestaurantDataService {
       };
       this.orderWs.onmessage = (ev) => {
         try {
-          const raw = JSON.parse(ev.data);
-          if (raw.event === 'RESERVATION_CREATED' || raw.type === 'RESERVATION_CREATED') {
-            const resData = raw.reservation || raw.data || raw;
-            this.handleIncomingReservation(resData);
-            return;
-          }
-          if (
-            raw.event === 'TABLE_STATUS_CHANGED' ||
-            raw.event === 'RESTAURANT_STATUS_CHANGED' ||
-            raw.event === 'PING' ||
-            raw.event === 'PONG'
-          ) {
-            return;
-          }
-
-          // Guard against non-order payloads: must contain an order object or order ID
-          const orderPayload = raw.order || raw;
-          if (!orderPayload || (!orderPayload.id && !raw.id)) {
-            return;
-          }
-
-          // Map full payload (retaining both base order fields and items array)
-          const mapped = this.mapApiOrder(raw);
-          if (!mapped.id || (mapped.items || []).length === 0) {
-            return;
-          }
-          this.handleIncomingSyncEvent({ type: 'ORDER_CREATED', order: mapped });
+          this.handleRealtimeStreamMessage(JSON.parse(ev.data));
         } catch (e) {
           console.warn('[RestaurantDataService] WS parse error:', e);
         }
@@ -3101,6 +3079,7 @@ export class RestaurantDataService {
         this.wsReconnectTimer = setTimeout(() => {
           this.wsReconnectTimer = null;
           this.connectOrderWebSocket();
+          this.connectOrderSse();
         }, 5000);
       };
       this.orderWs.onerror = () => {
@@ -3113,6 +3092,93 @@ export class RestaurantDataService {
         this.wsReconnectTimer = setTimeout(() => this.connectOrderWebSocket(), 10000);
       }
     }
+  }
+
+  private handleRealtimeStreamMessage(raw: any): void {
+    if (!raw) return;
+    if (raw.event === 'RESERVATION_CREATED' || raw.type === 'RESERVATION_CREATED') {
+      const resData = raw.reservation || raw.data || raw;
+      this.handleIncomingReservation(resData);
+      return;
+    }
+    if (
+      raw.event === 'TABLE_STATUS_CHANGED' ||
+      raw.event === 'RESTAURANT_STATUS_CHANGED' ||
+      raw.event === 'PING' ||
+      raw.event === 'PONG'
+    ) {
+      return;
+    }
+    const orderPayload = raw.order || raw;
+    if (!orderPayload || (!orderPayload.id && !raw.id)) return;
+    const mapped = this.mapApiOrder(raw);
+    if (!mapped.id || (mapped.items || []).length === 0) return;
+    this.handleIncomingSyncEvent({ type: 'ORDER_CREATED', order: mapped });
+  }
+
+  private connectOrderSse(): void {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+    if (
+      typeof process !== 'undefined' &&
+      ((process as any).env?.['VITEST'] || (process as any).env?.['NODE_ENV'] === 'test')
+    ) {
+      return;
+    }
+    const token = localStorage.getItem('sb-access-token');
+    if (!token || this.sseAbort) return;
+
+    const controller = new AbortController();
+    this.sseAbort = controller;
+    const sseUrl = `${environment.apiBaseUrl}/events`;
+
+    void (async () => {
+      try {
+        const res = await fetch(sseUrl, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'text/event-stream',
+          },
+          signal: controller.signal,
+        });
+        if (!res.ok || !res.body) throw new Error(`SSE HTTP ${res.status}`);
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (!controller.signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split(/\r?\n\r?\n/);
+          buffer = frames.pop() || '';
+          for (const frame of frames) {
+            const dataLines = frame
+              .split(/\r?\n/)
+              .filter((l) => l.startsWith('data:'))
+              .map((l) => l.slice(5).trim());
+            if (dataLines.length === 0) continue;
+            const rawText = dataLines.join('\n');
+            if (!rawText) continue;
+            try {
+              this.handleRealtimeStreamMessage(JSON.parse(rawText));
+            } catch {}
+          }
+        }
+      } catch {
+        // Reconnect below when connection drops
+      } finally {
+        if (this.sseAbort === controller) {
+          this.sseAbort = null;
+        }
+        if (!controller.signal.aborted && !this.sseReconnectTimer) {
+          this.sseReconnectTimer = setTimeout(() => {
+            this.sseReconnectTimer = null;
+            this.connectOrderSse();
+          }, 4000);
+        }
+      }
+    })();
   }
 
   private handleIncomingSyncEvent(ev: any): void {

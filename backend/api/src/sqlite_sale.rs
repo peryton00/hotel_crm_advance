@@ -435,9 +435,11 @@ async fn settle_payment(
         authorize(&s, &h, &["ADMIN", "MANAGER"], Some("pos:discounts:apply")).await?;
     }
     let mut tx = s.pool.begin_with("BEGIN IMMEDIATE").await?;
-    let payment = record_payment(&mut tx, &rid, id, req, split, false).await?;
+    let payment = record_payment(&mut tx, &rid, id.clone(), req, split, false).await?;
+    let order = snapshot(&mut tx, &rid, &id).await?;
     tx.commit().await?;
     crate::sync::sqlite::table_committed();
+    crate::ws::broadcast_new_order(&order);
     ok(payment)
 }
 
@@ -576,6 +578,9 @@ async fn settle_session(
     .await?;
     tx.commit().await?;
     crate::sync::sqlite::table_committed();
+    for order in &orders {
+        crate::ws::broadcast_new_order(order);
+    }
     ok(receipt)
 }
 
@@ -1966,6 +1971,7 @@ async fn edit_lines(
     let event = Uuid::new_v4().to_string();
     sqlx::query("INSERT INTO sync_outbox(event_id,aggregate_type,aggregate_id,event_type,payload,idempotency_key) VALUES(?1,'order',?2,'ORDER_LINES_UPDATED',?3,?1)").bind(event).bind(&id).bind(o.to_string()).execute(&mut *tx).await?;
     tx.commit().await?;
+    crate::ws::broadcast_new_order(&o);
     ok(o)
 }
 

@@ -714,7 +714,7 @@ export class KdsBoardComponent {
   readonly activeKitchenOrders = computed(() =>
     this.dataService
       .orders()
-      .filter((o) => this.kitchenStatuses.has(o.status))
+      .filter((o) => this.kitchenStatuses.has(o.status) && o.paymentStatus !== 'PAID')
       .slice()
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()),
   );
