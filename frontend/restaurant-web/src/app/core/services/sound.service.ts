@@ -152,6 +152,7 @@ export class SoundService {
 
   private audioEl: HTMLAudioElement | null = null;
   private audioCtx: AudioContext | null = null;
+  private readonly decodedBuffers = new Map<string, AudioBuffer>();
   private activeSrc = '';
   private lastPlayedTime = 0;
   private readonly encodedCache = new Map<string, string>();
@@ -287,20 +288,23 @@ export class SoundService {
   async unlockForBrowser(): Promise<boolean> {
     if (typeof window === 'undefined') return false;
     this.setMuted(false);
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        if (!this.audioCtx) {
-          this.audioCtx = new AudioCtx();
+    const ctx = await this.ensureAudioContextResumed();
+
+    if (ctx && ctx.state === 'running') {
+      this.autoplayBlocked.set(false);
+      await this.playViaAudioContext(ctx, this.selectedSoundId());
+      // Also warm up HTMLAudioElement inside the same user gesture
+      try {
+        this.syncAudioElement(this.selectedSoundId());
+        if (this.audioEl) {
+          this.audioEl.volume = 0;
+          await this.audioEl.play().catch(() => {});
+          this.audioEl.pause();
+          this.audioEl.currentTime = 0;
+          this.audioEl.volume = this.volume();
         }
-        if (this.audioCtx.state === 'suspended') {
-          await this.audioCtx.resume();
-        }
-      }
-    } catch {
-      // Ignore AudioContext errors and fall back to HTMLAudioElement unlock
+      } catch {}
+      return true;
     }
 
     try {
@@ -342,6 +346,80 @@ export class SoundService {
     }
   }
 
+  private async ensureAudioContextResumed(): Promise<AudioContext | null> {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!this.audioCtx) {
+        this.audioCtx = new AudioCtx();
+      }
+      if (this.audioCtx.state === 'suspended') {
+        await this.audioCtx.resume();
+      }
+      return this.audioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  private async playViaAudioContext(ctx: AudioContext, id: string): Promise<boolean> {
+    try {
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      if (ctx.state !== 'running') return false;
+
+      const src = this.resolveAudioSrc(id);
+      let buffer = this.decodedBuffers.get(src);
+      if (!buffer && typeof fetch === 'function') {
+        try {
+          const resp = await fetch(src);
+          if (resp.ok) {
+            const arr = await resp.arrayBuffer();
+            buffer = await ctx.decodeAudioData(arr);
+            this.decodedBuffers.set(src, buffer);
+          }
+        } catch {
+          // Fall back to synthesized triad below
+        }
+      }
+
+      if (buffer) {
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        gain.gain.value = this.volume();
+        source.buffer = buffer;
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        source.start(0);
+        return true;
+      }
+
+      // Synthesize a crisp 3-note chime directly in Web Audio if buffer fetch/decode fails
+      const notes = [783.99, 987.77, 1174.66];
+      const now = ctx.currentTime;
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const start = now + idx * 0.11;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.05, this.volume() * 0.45), start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.23);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   playOrderArrivalSound(): void {
     if (this.isMuted()) return;
     if (typeof window === 'undefined') return;
@@ -356,6 +434,14 @@ export class SoundService {
 
   private playAudio(id: string): void {
     try {
+      if (this.audioCtx && this.audioCtx.state === 'running') {
+        void this.playViaAudioContext(this.audioCtx, id).then((played) => {
+          if (played) {
+            this.autoplayBlocked.set(false);
+          }
+        });
+        return;
+      }
       this.syncAudioElement(id);
       if (this.audioEl) {
         this.audioEl.currentTime = 0;

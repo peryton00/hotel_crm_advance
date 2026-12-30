@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { RestaurantDataService } from '../../../data-access/services/restaurant-data.service';
 import { AdminAuthService, isBrowserClient } from '../../../core/services/admin-auth.service';
+import { AdminThemeService } from '../../../core/services/admin-theme.service';
 import { NetworkStatusService } from '../../../core/services/network-status.service';
 import { SoundService } from '../../../core/services/sound.service';
 import { ToastService } from '../../../core/services/toast.service';
@@ -15,7 +16,11 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
   standalone: true,
   imports: [CommonModule, RouterModule],
   template: `
-    <div class="kds-page" [class.kds-standalone]="isStandalone()">
+    <div
+      class="kds-page"
+      [class.kds-standalone]="isStandalone()"
+      [class.theme-dark]="themeService.isDark()"
+    >
       <header class="kds-header">
         <div class="kds-title-group">
           <h1 class="heading-display">Kitchen Display</h1>
@@ -55,6 +60,22 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
             @if (!audioUnlocked() && !soundService.isMuted()) {
               <span>Enable Sound</span>
             }
+          </button>
+
+          <button
+            type="button"
+            class="kds-icon-btn"
+            (click)="themeService.toggleTheme()"
+            [attr.title]="themeService.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+            [attr.aria-label]="
+              themeService.isDark() ? 'Switch to light mode' : 'Switch to dark mode'
+            "
+          >
+            <i
+              class="ph"
+              [class.ph-sun]="themeService.isDark()"
+              [class.ph-moon-stars]="!themeService.isDark()"
+            ></i>
           </button>
 
           @if (isStandalone()) {
@@ -907,6 +928,7 @@ export class KdsBoardComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
   readonly auth = inject(AdminAuthService);
+  readonly themeService = inject(AdminThemeService);
   readonly network = inject(NetworkStatusService);
   readonly soundService = inject(SoundService);
 

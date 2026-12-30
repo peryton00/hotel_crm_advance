@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AdminAuthService } from '../../../core/services/admin-auth.service';
+import { AdminThemeService } from '../../../core/services/admin-theme.service';
 import { ToastService } from '../../../core/services/toast.service';
 
 @Component({
@@ -10,7 +11,20 @@ import { ToastService } from '../../../core/services/toast.service';
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="kds-login-shell">
+    <div class="kds-login-shell" [class.theme-dark]="themeService.isDark()">
+      <button
+        type="button"
+        class="kds-login-theme-btn"
+        (click)="themeService.toggleTheme()"
+        [attr.title]="themeService.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+        [attr.aria-label]="themeService.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+      >
+        <i
+          class="ph"
+          [class.ph-sun]="themeService.isDark()"
+          [class.ph-moon-stars]="!themeService.isDark()"
+        ></i>
+      </button>
       <div class="kds-login-card">
         <div class="kds-login-brand">
           <div class="kds-login-badge" aria-hidden="true">
@@ -80,12 +94,30 @@ import { ToastService } from '../../../core/services/toast.service';
   styles: [
     `
       .kds-login-shell {
+        position: relative;
         min-height: 100dvh;
         display: flex;
         align-items: center;
         justify-content: center;
         padding: 1.5rem;
         background: var(--color-bg);
+      }
+
+      .kds-login-theme-btn {
+        position: fixed;
+        top: 1rem;
+        right: 1rem;
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: 999px;
+        border: 1px solid var(--color-border);
+        background: var(--color-surface);
+        color: var(--color-text-primary);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.1rem;
+        cursor: pointer;
       }
 
       .kds-login-card {
@@ -254,6 +286,7 @@ export class KdsLoginComponent {
   private readonly auth = inject(AdminAuthService);
   private readonly router = inject(Router);
   private readonly toastService = inject(ToastService);
+  readonly themeService = inject(AdminThemeService);
 
   loginId = '';
   password = '';
