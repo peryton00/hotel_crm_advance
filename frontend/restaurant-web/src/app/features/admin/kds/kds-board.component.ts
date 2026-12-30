@@ -733,6 +733,16 @@ export class KdsBoardComponent {
     const timer = setInterval(() => this.nowTick.set(Date.now()), 15000);
     this.destroyRef.onDestroy(() => clearInterval(timer));
 
+    if (typeof window !== 'undefined') {
+      const markUnlocked = () => this.audioUnlocked.set(true);
+      window.addEventListener('pointerdown', markUnlocked, { once: true });
+      window.addEventListener('keydown', markUnlocked, { once: true });
+      this.destroyRef.onDestroy(() => {
+        window.removeEventListener('pointerdown', markUnlocked);
+        window.removeEventListener('keydown', markUnlocked);
+      });
+    }
+
     effect(() => {
       const current = this.activeKitchenOrders();
       if (!this.initializedOrders) {
@@ -755,6 +765,7 @@ export class KdsBoardComponent {
           for (const id of added) next.add(id);
           return next;
         });
+        this.soundService.playOrderArrivalSound();
       }
     });
   }
@@ -767,6 +778,7 @@ export class KdsBoardComponent {
   unlockKitchenAudio(): void {
     if (!this.audioUnlocked() && !this.soundService.isMuted()) {
       this.audioUnlocked.set(true);
+      this.soundService.playPreview();
       this.toastService.success('Kitchen audio alerts enabled');
       return;
     }
