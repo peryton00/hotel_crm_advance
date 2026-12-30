@@ -2033,7 +2033,15 @@ interface WhatsAppOutboxSummary {
                   </div>
                 </div>
 
-                <div class="kds-url-row">
+                <div class="kds-endpoint-bar">
+                  <div class="kds-endpoint-meta">
+                    <span
+                      class="kds-endpoint-dot"
+                      [class.active]="lanKdsEnabled()"
+                      aria-hidden="true"
+                    ></span>
+                    <span class="kds-endpoint-tag">LAN URL</span>
+                  </div>
                   <input
                     type="text"
                     readonly
@@ -2043,7 +2051,7 @@ interface WhatsAppOutboxSummary {
                   />
                   <button
                     type="button"
-                    class="btn btn-secondary btn-sm pill-btn"
+                    class="btn btn-primary btn-sm pill-btn kds-copy-btn"
                     (click)="copyLanKdsUrl()"
                   >
                     <i class="ph ph-copy"></i>
@@ -2051,61 +2059,65 @@ interface WhatsAppOutboxSummary {
                   </button>
                 </div>
 
-                <div class="kds-steps" role="list">
-                  <div class="kds-step-card" role="listitem">
-                    <span class="kds-step-num">1</span>
-                    <div class="kds-step-body">
-                      <strong class="kds-step-title">Join the Same Wi-Fi / LAN</strong>
-                      <p class="kds-step-desc">
-                        Connect the kitchen PC or tablet to the same local network as this till.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div class="kds-step-card" role="listitem">
-                    <span class="kds-step-num">2</span>
-                    <div class="kds-step-body">
-                      <strong class="kds-step-title">Open KDS &amp; Sign In</strong>
-                      <p class="kds-step-desc">
-                        Open Chrome or Edge on the 2nd screen, visit
-                        <code>{{ lanKdsUrl() }}</code
-                        >, and sign in as <strong>Head Chef (KDS)</strong>.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div class="kds-step-card" role="listitem">
-                    <span class="kds-step-num">3</span>
-                    <div class="kds-step-body">
-                      <strong class="kds-step-title">Auto-Open When System Reopens</strong>
-                      <p class="kds-step-desc">
-                        In Chrome/Edge on the 2nd screen, set this URL under
-                        <strong>On Startup → Open a specific page</strong> (or pin it via
-                        <strong>Install App</strong>).
-                      </p>
-                    </div>
-                  </div>
-
-                  <div class="kds-step-card" role="listitem">
-                    <span class="kds-step-num">4</span>
-                    <div class="kds-step-body">
-                      <div class="kds-step-title-row">
-                        <strong class="kds-step-title">Allow Port 3000 (One-Time on Till)</strong>
-                        <button
-                          type="button"
-                          class="kds-mini-copy-btn"
-                          (click)="copyFirewallCommand()"
-                        >
-                          <i class="ph ph-terminal-window"></i>
-                          <span>Copy Command</span>
-                        </button>
+                <div class="kds-bento-grid" role="list">
+                  <div class="kds-bento-card" role="listitem">
+                    <div class="kds-bento-top">
+                      <div class="kds-bento-icon icon-blue">
+                        <i class="ph ph-wifi-high"></i>
                       </div>
-                      <p class="kds-step-desc">
-                        Allow inbound TCP port <code>3000</code> on your
-                        <strong>Private</strong> Windows Firewall profile so the 2nd screen can
-                        reach this till.
-                      </p>
+                      <span class="kds-bento-step">STEP 01</span>
                     </div>
+                    <strong class="kds-bento-title">Same Wi-Fi / LAN</strong>
+                    <p class="kds-bento-desc">
+                      Connect the kitchen PC or tablet to the same local network as this till.
+                    </p>
+                  </div>
+
+                  <div class="kds-bento-card" role="listitem">
+                    <div class="kds-bento-top">
+                      <div class="kds-bento-icon icon-amber">
+                        <i class="ph ph-chef-hat"></i>
+                      </div>
+                      <span class="kds-bento-step">STEP 02</span>
+                    </div>
+                    <strong class="kds-bento-title">Open &amp; Sign In</strong>
+                    <p class="kds-bento-desc">
+                      Visit <code>{{ lanKdsUrl() }}</code> in Chrome/Edge and sign in as
+                      <strong>Head Chef (KDS)</strong>.
+                    </p>
+                  </div>
+
+                  <div class="kds-bento-card" role="listitem">
+                    <div class="kds-bento-top">
+                      <div class="kds-bento-icon icon-green">
+                        <i class="ph ph-rocket-launch"></i>
+                      </div>
+                      <span class="kds-bento-step">STEP 03</span>
+                    </div>
+                    <strong class="kds-bento-title">Auto-Open on Boot</strong>
+                    <p class="kds-bento-desc">
+                      Set this URL under Chrome/Edge
+                      <strong>On Startup &rarr; Open a specific page</strong> (or
+                      <strong>Install App</strong>).
+                    </p>
+                  </div>
+
+                  <div class="kds-bento-card" role="listitem">
+                    <div class="kds-bento-top">
+                      <div class="kds-bento-icon icon-crimson">
+                        <i class="ph ph-shield-check"></i>
+                      </div>
+                      <span class="kds-bento-step">STEP 04</span>
+                    </div>
+                    <strong class="kds-bento-title">Allow Port 3000</strong>
+                    <p class="kds-bento-desc">
+                      One-time on this till: allow TCP port <code>3000</code> on your
+                      <strong>Private</strong> firewall profile.
+                    </p>
+                    <button type="button" class="kds-mini-copy-btn" (click)="copyFirewallCommand()">
+                      <i class="ph ph-terminal-window"></i>
+                      <span>Copy Firewall Command</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -5478,80 +5490,142 @@ interface WhatsAppOutboxSummary {
             flex-wrap: wrap;
           }
 
-          .kds-url-row {
+          .kds-endpoint-bar {
             display: flex;
             align-items: center;
-            gap: 0.55rem;
-            margin-bottom: 1rem;
+            gap: 0.6rem;
+            padding: 0.45rem 0.5rem 0.45rem 0.85rem;
+            border-radius: 0.85rem;
+            background: var(--color-bg);
+            border: 1px solid var(--color-border);
+            margin-bottom: 1.1rem;
+            transition: border-color 160ms ease;
+
+            &:focus-within {
+              border-color: var(--color-crimson);
+            }
+          }
+
+          .kds-endpoint-meta {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            flex-shrink: 0;
+          }
+
+          .kds-endpoint-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background: var(--color-text-muted);
+
+            &.active {
+              background: #16a34a;
+              box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+            }
+          }
+
+          .kds-endpoint-tag {
+            font-size: 0.68rem;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            color: var(--color-text-muted);
           }
 
           .kds-url-input {
             flex: 1;
             min-width: 0;
-            padding: 0.55rem 0.8rem;
-            border-radius: 0.65rem;
-            border: 1px solid var(--color-border);
-            background: var(--color-bg);
+            padding: 0.35rem 0.25rem;
+            border: none;
+            background: transparent;
             font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
             font-size: 0.84rem;
             font-weight: 600;
             color: var(--color-text-primary);
+            outline: none;
           }
 
-          .kds-steps {
+          .kds-copy-btn {
+            flex-shrink: 0;
+          }
+
+          .kds-bento-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 0.85rem;
+          }
+
+          .kds-bento-card {
             display: flex;
             flex-direction: column;
-            gap: 0.65rem;
-          }
-
-          .kds-step-card {
-            display: flex;
-            align-items: flex-start;
-            gap: 0.85rem;
-            padding: 0.8rem 0.95rem;
-            border-radius: 0.75rem;
+            gap: 0.45rem;
+            padding: 1rem;
+            border-radius: 0.9rem;
             background: var(--color-bg);
             border: 1px solid var(--color-border);
+            transition:
+              transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+              border-color 160ms ease,
+              box-shadow 160ms ease;
+
+            &:hover {
+              transform: translateY(-2px);
+              border-color: rgba(194, 24, 7, 0.35);
+              box-shadow: 0 8px 20px rgba(18, 18, 18, 0.06);
+            }
           }
 
-          .kds-step-num {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-            width: 1.65rem;
-            height: 1.65rem;
-            border-radius: 999px;
-            background: var(--color-crimson);
-            color: #ffffff;
-            font-size: 0.78rem;
-            font-weight: 800;
-            font-variant-numeric: tabular-nums;
-            margin-top: 0.05rem;
-          }
-
-          .kds-step-body {
-            flex: 1;
-            min-width: 0;
-          }
-
-          .kds-step-title-row {
+          .kds-bento-top {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 0.5rem;
-            flex-wrap: wrap;
+            margin-bottom: 0.15rem;
           }
 
-          .kds-step-title {
-            display: block;
-            font-size: 0.88rem;
-            font-weight: 700;
+          .kds-bento-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 2.15rem;
+            height: 2.15rem;
+            border-radius: 0.65rem;
+            font-size: 1.1rem;
+
+            &.icon-blue {
+              background: rgba(37, 99, 235, 0.12);
+              color: #2563eb;
+            }
+            &.icon-amber {
+              background: rgba(212, 175, 55, 0.18);
+              color: #b45309;
+            }
+            &.icon-green {
+              background: rgba(22, 163, 74, 0.14);
+              color: #15803d;
+            }
+            &.icon-crimson {
+              background: rgba(194, 24, 7, 0.12);
+              color: var(--color-crimson);
+            }
+          }
+
+          .kds-bento-step {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.68rem;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            color: var(--color-text-muted);
+          }
+
+          .kds-bento-title {
+            font-size: 0.92rem;
+            font-weight: 800;
             color: var(--color-text-primary);
+            letter-spacing: -0.01em;
           }
 
-          .kds-step-desc {
-            margin: 0.25rem 0 0;
+          .kds-bento-desc {
+            margin: 0;
             font-size: 0.8rem;
             line-height: 1.5;
             color: var(--color-text-muted);
@@ -5562,27 +5636,83 @@ interface WhatsAppOutboxSummary {
               border-radius: 0.3rem;
               background: var(--color-surface);
               border: 1px solid var(--color-border);
-              font-size: 0.76rem;
+              font-size: 0.74rem;
               color: var(--color-text-primary);
             }
           }
 
           .kds-mini-copy-btn {
+            align-self: flex-start;
+            margin-top: auto;
             display: inline-flex;
             align-items: center;
-            gap: 0.3rem;
-            padding: 0.22rem 0.55rem;
+            gap: 0.35rem;
+            padding: 0.32rem 0.65rem;
             border-radius: 999px;
             border: 1px solid var(--color-border);
             background: var(--color-surface);
             color: var(--color-text-primary);
-            font-size: 0.72rem;
-            font-weight: 600;
+            font-size: 0.73rem;
+            font-weight: 700;
             cursor: pointer;
+            transition:
+              border-color 140ms ease,
+              color 140ms ease,
+              transform 100ms ease;
 
             &:hover {
               border-color: var(--color-crimson);
               color: var(--color-crimson);
+            }
+
+            &:active {
+              transform: scale(0.97);
+            }
+          }
+
+          :host-context([data-theme='dark']),
+          :host-context(.theme-dark) {
+            .kds-endpoint-bar,
+            .kds-bento-card {
+              background: rgba(255, 255, 255, 0.04);
+              border-color: rgba(255, 255, 255, 0.1);
+            }
+
+            .kds-bento-card:hover {
+              border-color: rgba(212, 175, 55, 0.45);
+              box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+            }
+
+            .kds-bento-icon {
+              &.icon-blue {
+                background: rgba(59, 130, 246, 0.18);
+                color: #60a5fa;
+              }
+              &.icon-amber {
+                background: rgba(212, 175, 55, 0.2);
+                color: #fbbf24;
+              }
+              &.icon-green {
+                background: rgba(34, 197, 94, 0.18);
+                color: #4ade80;
+              }
+              &.icon-crimson {
+                background: rgba(239, 68, 68, 0.18);
+                color: #f87171;
+              }
+            }
+
+            .kds-bento-desc code,
+            .kds-mini-copy-btn {
+              background: rgba(255, 255, 255, 0.07);
+              border-color: rgba(255, 255, 255, 0.12);
+            }
+          }
+
+          @media (prefers-reduced-motion: reduce) {
+            .kds-bento-card,
+            .kds-mini-copy-btn {
+              transition: none;
             }
           }
 
