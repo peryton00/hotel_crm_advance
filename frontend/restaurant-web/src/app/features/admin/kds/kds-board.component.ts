@@ -96,14 +96,18 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
               [class.kot-ready]="order.status === 'READY'"
             >
               <header class="kot-header">
-                <div class="kot-id-row">
-                  <span class="kot-number">#{{ order.orderNumber }}</span>
-                  <span class="kot-source-badge" [class.takeaway]="order.orderType === 'TAKEAWAY'">
-                    {{ sourceLabel(order) }}
-                  </span>
-                </div>
-                <div class="kot-meta-row">
-                  <span class="kot-status-tag">{{ statusLabel(order.status) }}</span>
+                <div class="kot-header-top">
+                  <div class="kot-source-group">
+                    <span
+                      class="kot-source-badge"
+                      [class.takeaway]="order.orderType === 'TAKEAWAY'"
+                    >
+                      {{ sourceLabel(order) }}
+                    </span>
+                    <span class="kot-number" [attr.title]="'Order #' + order.orderNumber">
+                      #{{ shortOrderNumber(order.orderNumber) }}
+                    </span>
+                  </div>
                   <span
                     class="kot-timer"
                     [class.urgent]="elapsedMinutes(order.createdAt) >= 20"
@@ -113,6 +117,19 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
                   >
                     <i class="ph ph-timer"></i>
                     {{ elapsedLabel(order.createdAt) }}
+                  </span>
+                </div>
+                <div class="kot-header-meta">
+                  <span
+                    class="kot-status-pill"
+                    [class.status-started]="order.status === 'PREPARING'"
+                    [class.status-ready]="order.status === 'READY'"
+                  >
+                    {{ statusLabel(order.status) }}
+                  </span>
+                  <span class="kot-item-count">
+                    {{ totalItemCount(order) }}
+                    {{ totalItemCount(order) === 1 ? 'item' : 'items' }}
                   </span>
                 </div>
               </header>
@@ -334,18 +351,20 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
 
       .kds-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
         gap: 1rem;
-        align-items: start;
+        align-items: stretch;
       }
 
       .kot-card {
         display: flex;
         flex-direction: column;
+        height: 100%;
         background: var(--color-surface);
         border: 1px solid var(--color-border);
         border-top: 4px solid var(--color-text-primary);
-        border-radius: 0.75rem;
+        border-radius: 0.9rem;
+        box-shadow: 0 2px 8px rgba(18, 18, 18, 0.05);
         overflow: hidden;
         transition:
           transform 150ms ease,
@@ -360,69 +379,107 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
         }
 
         &.kot-ready {
-          border-top-color: var(--color-success, #16a34a);
+          border-top-color: #16a34a;
         }
       }
 
       .kot-header {
         display: flex;
         flex-direction: column;
-        gap: 0.45rem;
-        padding: 0.85rem 1rem 0.7rem;
+        gap: 0.5rem;
+        padding: 0.9rem 1rem 0.75rem;
         border-bottom: 1px solid var(--color-border);
       }
 
-      .kot-id-row,
-      .kot-meta-row {
+      .kot-header-top,
+      .kot-header-meta {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 0.5rem;
       }
 
-      .kot-number {
-        font-size: 1rem;
-        font-weight: 800;
-        color: var(--color-text-primary);
-        font-variant-numeric: tabular-nums;
+      .kot-source-group {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        min-width: 0;
       }
 
       .kot-source-badge {
-        padding: 0.2rem 0.55rem;
-        border-radius: 0.4rem;
-        background: var(--color-bg);
-        color: var(--color-text-primary);
-        font-size: 0.75rem;
-        font-weight: 700;
+        padding: 0.24rem 0.6rem;
+        border-radius: 0.45rem;
+        background: var(--color-text-primary);
+        color: var(--color-surface);
+        font-size: 0.84rem;
+        font-weight: 800;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
 
         &.takeaway {
-          background: rgba(212, 175, 55, 0.16);
-          color: var(--color-text-primary);
+          background: var(--color-gold);
+          color: #121212;
         }
       }
 
-      .kot-status-tag {
-        font-size: 0.72rem;
+      .kot-number {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: var(--color-text-muted);
+        white-space: nowrap;
+      }
+
+      .kot-status-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.16rem 0.5rem;
+        border-radius: 999px;
+        background: var(--color-bg);
+        color: var(--color-text-muted);
+        font-size: 0.7rem;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.04em;
+
+        &.status-started {
+          background: rgba(212, 175, 55, 0.18);
+          color: #92400e;
+        }
+
+        &.status-ready {
+          background: rgba(22, 163, 74, 0.14);
+          color: #15803d;
+        }
+      }
+
+      .kot-item-count {
+        font-size: 0.74rem;
+        font-weight: 600;
         color: var(--color-text-muted);
+        font-variant-numeric: tabular-nums;
       }
 
       .kot-timer {
         display: inline-flex;
         align-items: center;
-        gap: 0.25rem;
+        gap: 0.28rem;
+        padding: 0.2rem 0.5rem;
+        border-radius: 999px;
+        background: var(--color-bg);
         font-size: 0.76rem;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
         color: var(--color-text-muted);
+        white-space: nowrap;
 
         &.warn {
-          color: #b45309;
+          background: rgba(212, 175, 55, 0.18);
+          color: #92400e;
         }
 
         &.urgent {
+          background: rgba(194, 24, 7, 0.12);
           color: var(--color-crimson);
         }
       }
@@ -442,30 +499,42 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
       .kot-items {
         list-style: none;
         margin: 0;
-        padding: 0.75rem 1rem;
+        padding: 0.5rem 1rem;
+        flex: 1;
         display: flex;
         flex-direction: column;
-        gap: 0.65rem;
       }
 
       .kot-item {
         display: flex;
         flex-direction: column;
-        gap: 0.18rem;
+        gap: 0.22rem;
+        padding: 0.55rem 0;
+        border-bottom: 1px dashed var(--color-border);
+
+        &:last-child {
+          border-bottom: none;
+        }
       }
 
       .kot-item-main {
         display: flex;
-        align-items: baseline;
-        gap: 0.45rem;
+        align-items: center;
+        gap: 0.55rem;
       }
 
       .kot-qty {
-        font-size: 0.95rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 2rem;
+        padding: 0.15rem 0.4rem;
+        border-radius: 0.38rem;
+        background: rgba(194, 24, 7, 0.1);
+        font-size: 0.85rem;
         font-weight: 800;
         color: var(--color-crimson);
         font-variant-numeric: tabular-nums;
-        min-width: 1.8rem;
       }
 
       .kot-name {
@@ -637,6 +706,20 @@ export class KdsBoardComponent {
     const hrs = Math.floor(mins / 60);
     const rem = mins % 60;
     return `${hrs}h ${rem}m`;
+  }
+
+  shortOrderNumber(orderNumber: string): string {
+    const raw = (orderNumber || '').trim();
+    if (!raw) return '—';
+    const uuidMatch = raw.match(/^(?:ORD-)?([0-9a-f]{8})-[0-9a-f]{4}-/i);
+    if (uuidMatch) {
+      return uuidMatch[1].slice(0, 6).toUpperCase();
+    }
+    return raw.length > 12 ? raw.slice(-6).toUpperCase() : raw;
+  }
+
+  totalItemCount(order: Order): number {
+    return (order.items || []).reduce((sum, item) => sum + (item.quantity || 0), 0);
   }
 
   sourceLabel(order: Order): string {

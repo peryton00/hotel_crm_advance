@@ -14,6 +14,11 @@ describe('KdsBoardComponent helpers', () => {
     expect(kds.nextActionLabel('PREPARING')).toBe('Ready');
   });
 
+  it('shortens UUID order numbers for compact kitchen ticket headers', () => {
+    expect(kds.shortOrderNumber('ORD-6da1d4c7-3635-4d1c-b34c-4dce06c0143d')).toBe('6DA1D4');
+    expect(kds.shortOrderNumber('1042')).toBe('1042');
+  });
+
   it('formats dine-in and takeaway source labels', () => {
     const baseOrder = {
       id: '1',
