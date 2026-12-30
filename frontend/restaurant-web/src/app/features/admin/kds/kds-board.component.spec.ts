@@ -93,17 +93,15 @@ describe('KdsBoardComponent helpers', () => {
   });
 
   it('detects KDS login roles and browser vs Tauri environment', () => {
-    const mockAuth = (authenticated: boolean, role: string, chef: boolean) => ({
+    const mockAuth = (authenticated: boolean, kdsRole: boolean) => ({
       auth: {
         isAuthenticated: () => authenticated,
-        staffRole: () => role,
-        isChef: () => chef,
+        isKdsRole: () => kdsRole,
       },
     });
-    expect(kds.isKdsLogin.call(mockAuth(false, 'CHEF', true))).toBe(false);
-    expect(kds.isKdsLogin.call(mockAuth(true, 'ADMIN', false))).toBe(false);
-    expect(kds.isKdsLogin.call(mockAuth(true, 'HEAD CHEF (KDS)', true))).toBe(true);
-    expect(kds.isKdsLogin.call(mockAuth(true, 'SOUS_CHEF', false))).toBe(true);
+    expect(kds.isKdsLogin.call(mockAuth(false, true))).toBe(false);
+    expect(kds.isKdsLogin.call(mockAuth(true, false))).toBe(false);
+    expect(kds.isKdsLogin.call(mockAuth(true, true))).toBe(true);
 
     expect(kds.isBrowserEnvironment()).toBe(true);
     (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};

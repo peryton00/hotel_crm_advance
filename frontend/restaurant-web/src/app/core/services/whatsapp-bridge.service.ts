@@ -6,6 +6,7 @@ import { Order } from '../models/order.model';
 import { Reservation } from '../models/reservation.model';
 import { buildWhatsAppBillMessage, getWhatsAppPhoneDigits } from '../utils/whatsapp-bill.util';
 import { environment } from '../../../environments/environment';
+import { isBrowserClient } from './admin-auth.service';
 
 export const DEFAULT_WA_TEMPLATES = {
   pending:
@@ -59,7 +60,7 @@ export class WhatsAppBridgeService {
    * Uses adaptive backoff: 3s when connecting/scanning QR, 10s when connected, 8s when bridge offline
    */
   startStatusPoller(): void {
-    if (this.isPollerRunning) return;
+    if (isBrowserClient() || this.isPollerRunning) return;
     this.isPollerRunning = true;
 
     timer(0, 4000)

@@ -9655,7 +9655,7 @@ export class SettingsComponent implements OnInit {
   }
 
   readonly lanKdsEnabled = signal<boolean>(false);
-  readonly lanKdsUrl = signal<string>('http://127.0.0.1:3000/admin/kds?kiosk=1');
+  readonly lanKdsUrl = signal<string>('http://127.0.0.1:3000/kds');
   readonly isSavingKds = signal<boolean>(false);
   readonly kdsUrlCopied = signal<boolean>(false);
   readonly kdsRuleCopied = signal<boolean>(false);

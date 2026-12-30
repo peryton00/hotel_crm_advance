@@ -758,7 +758,7 @@ pub async fn serve(
                     "lan_kds_enabled": enabled,
                     "lan_ip": ip,
                     "port": 3000,
-                    "kds_url": format!("http://{ip}:3000/admin/kds?kiosk=1")
+                    "kds_url": format!("http://{ip}:3000/kds")
                 }
             }))
         }
@@ -778,7 +778,7 @@ pub async fn serve(
                             "lan_kds_enabled": payload.lan_kds_enabled,
                             "lan_ip": ip,
                             "port": 3000,
-                            "kds_url": format!("http://{ip}:3000/admin/kds?kiosk=1")
+                            "kds_url": format!("http://{ip}:3000/kds")
                         }
                     })))
                 }

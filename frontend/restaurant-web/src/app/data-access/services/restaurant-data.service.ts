@@ -1011,41 +1011,46 @@ export class RestaurantDataService {
       },
     });
 
-    // 9. Fetch Staff Members
-    this.isStaffLoading.set(true);
-    this.startInitialRequest();
-    this.api.get<any[]>('/restaurants/staff').subscribe({
-      next: (data) => {
-        const mapped = (data || []).map((s) => ({
-          id: s.id,
-          name: s.name,
-          role: (s.role || 'STAFF') as any,
-          email: s.email || '',
-          phone: s.phone || '',
-          shift: s.shift || 'General Shift',
-          status: s.is_active ? ('ACTIVE' as any) : ('INACTIVE' as any),
-          assignedSection: s.assigned_section || 'Main Dining Floor',
-          loginId:
-            s.login_id ||
-            (s.email ? s.email.split('@')[0] : s.name.toLowerCase().replace(/ /g, '.')),
-          joinedAt: s.created_at,
-          monthlySalary: (s.monthly_salary_paise || 1500000) / 100,
-          payrollCycleStartDay: s.payroll_cycle_start_day || 1,
-        }));
-        this.staffMembers.set(mapped);
-        this.loadStaffPerformance();
-        this.loadStaffAttendance();
-        this.isStaffLoading.set(false);
-        this.staffLoaded.set(true);
-        this.finishInitialRequest();
-      },
-      error: (err) => {
-        this.isStaffLoading.set(false);
-        this.staffLoaded.set(true);
-        this.finishInitialRequest();
-        this.handleApiError('Failed to load staff members', err);
-      },
-    });
+    // 9. Fetch Staff Members (only for roles permitted to access staff data)
+    if (!this.adminAuth.canAccess('staff')) {
+      this.isStaffLoading.set(false);
+      this.staffLoaded.set(true);
+    } else {
+      this.isStaffLoading.set(true);
+      this.startInitialRequest();
+      this.api.get<any[]>('/restaurants/staff').subscribe({
+        next: (data) => {
+          const mapped = (data || []).map((s) => ({
+            id: s.id,
+            name: s.name,
+            role: (s.role || 'STAFF') as any,
+            email: s.email || '',
+            phone: s.phone || '',
+            shift: s.shift || 'General Shift',
+            status: s.is_active ? ('ACTIVE' as any) : ('INACTIVE' as any),
+            assignedSection: s.assigned_section || 'Main Dining Floor',
+            loginId:
+              s.login_id ||
+              (s.email ? s.email.split('@')[0] : s.name.toLowerCase().replace(/ /g, '.')),
+            joinedAt: s.created_at,
+            monthlySalary: (s.monthly_salary_paise || 1500000) / 100,
+            payrollCycleStartDay: s.payroll_cycle_start_day || 1,
+          }));
+          this.staffMembers.set(mapped);
+          this.loadStaffPerformance();
+          this.loadStaffAttendance();
+          this.isStaffLoading.set(false);
+          this.staffLoaded.set(true);
+          this.finishInitialRequest();
+        },
+        error: (err) => {
+          this.isStaffLoading.set(false);
+          this.staffLoaded.set(true);
+          this.finishInitialRequest();
+          this.handleApiError('Failed to load staff members', err);
+        },
+      });
+    }
 
     // 10. Fetch Inventory Items & Movements
     this.isInventoryLoading.set(true);

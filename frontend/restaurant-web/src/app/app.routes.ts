@@ -1,13 +1,15 @@
 import { Routes, CanDeactivateFn } from '@angular/router';
 import { AdminLayoutComponent } from './layouts/admin-layout/admin-layout.component';
 import { adminGuard } from './core/guards/admin.guard';
+import { desktopOnlyMatchGuard, kdsGuard, kdsLoginGuard } from './core/guards/kds.guard';
+import { isBrowserClient } from './core/services/admin-auth.service';
 
 export function resolveDefaultEntry(): string {
-  return 'admin';
+  return isBrowserClient() ? 'kds/login' : 'admin';
 }
 
 export function resolveFallbackEntry(): string {
-  return 'admin';
+  return isBrowserClient() ? 'kds/login' : 'admin';
 }
 
 export const canDeactivateSettings: CanDeactivateFn<any> = (component) => {
@@ -22,17 +24,33 @@ export const routes: Routes = [
     redirectTo: resolveDefaultEntry(),
   },
 
-  // Unprotected Staff Login Terminal
+  // Dedicated Kitchen Display Terminal (standalone shell, no POS/Admin chrome)
+  {
+    path: 'kds/login',
+    canActivate: [kdsLoginGuard],
+    loadComponent: () =>
+      import('./features/admin/kds/kds-login.component').then((m) => m.KdsLoginComponent),
+  },
+  {
+    path: 'kds',
+    canActivate: [kdsGuard],
+    loadComponent: () =>
+      import('./features/admin/kds/kds-board.component').then((m) => m.KdsBoardComponent),
+  },
+
+  // Unprotected Staff Login Terminal (Desktop till only; browsers redirect to /kds/login)
   {
     path: 'admin/login',
+    canMatch: [desktopOnlyMatchGuard],
     loadComponent: () =>
       import('./features/admin/login/admin-login.component').then((m) => m.AdminLoginComponent),
   },
 
-  // Protected Admin CRM Route Group (Customers cannot enter)
+  // Protected Admin CRM Route Group (Desktop till only; browsers redirect to /kds/login)
   {
     path: 'admin',
     component: AdminLayoutComponent,
+    canMatch: [desktopOnlyMatchGuard],
     canActivate: [adminGuard],
     canActivateChild: [adminGuard],
     children: [
@@ -161,19 +179,21 @@ export const routes: Routes = [
     ],
   },
 
-  // Legacy customer routes redirect to admin (Customer menu is now on standalone Next.js site)
+  // Legacy customer routes redirect to admin (or KDS login in browser)
   {
     path: 'menu/:restaurantSlug',
+    canMatch: [desktopOnlyMatchGuard],
     redirectTo: 'admin',
   },
   {
     path: 'menu/:restaurantSlug/**',
+    canMatch: [desktopOnlyMatchGuard],
     redirectTo: 'admin',
   },
 
   // Catch-all Fallback
   {
     path: '**',
-    redirectTo: resolveFallbackEntry(),
+    redirectTo: () => resolveFallbackEntry(),
   },
 ];

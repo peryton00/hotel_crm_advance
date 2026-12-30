@@ -8,6 +8,16 @@ import { StaffMember, StaffRole } from '../models/staff.model';
 const AUTH_TOKEN_KEY = 'sb-access-token';
 const STAFF_ROLE_KEY = 'staff_role';
 const STAFF_USER_KEY = 'staff_user';
+
+/**
+ * Returns true when running in a standard web browser (LAN 2nd display)
+ * rather than inside the Tauri desktop shell on the primary till.
+ */
+export function isBrowserClient(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as unknown as { __TAURI__?: unknown; __TAURI_INTERNALS__?: unknown };
+  return !w.__TAURI__ && !w.__TAURI_INTERNALS__;
+}
 export const ADMIN_PASSWORD_HASH_KEY = 'supabase_admin_pwd_secret';
 
 export interface AuthLoginResponse {
@@ -78,6 +88,9 @@ export class AdminAuthService {
       this.staffRole().toUpperCase() === 'EXECUTIVE_CHEF' ||
       this.staffRole().toUpperCase() === 'CHEF' ||
       this.staffRole().toUpperCase() === 'HEAD CHEF (KDS)',
+  );
+  readonly isKdsRole = computed(
+    () => this.isChef() || this.staffRole().toUpperCase() === 'SOUS_CHEF',
   );
 
   /**
@@ -427,7 +440,7 @@ export class AdminAuthService {
     return '/admin/orders';
   }
 
-  logout(isExpired = false): void {
+  logout(isExpired = false, redirect = true): void {
     const priorUser = this.currentUser();
     this.isAuthenticated.set(false);
     this.currentUser.set(null);
@@ -436,10 +449,12 @@ export class AdminAuthService {
     localStorage.removeItem(STAFF_ROLE_KEY);
     localStorage.removeItem(STAFF_USER_KEY);
     this.authEvent$.next({ type: 'LOGOUT', user: priorUser, isExpired });
+    if (!redirect) return;
+    const loginRoute = this.router.url?.startsWith('/kds') ? '/kds/login' : '/admin/login';
     if (isExpired) {
-      this.router.navigate(['/admin/login'], { queryParams: { expired: 'true' } });
+      this.router.navigate([loginRoute], { queryParams: { expired: 'true' } });
     } else {
-      this.router.navigate(['/admin/login']);
+      this.router.navigate([loginRoute]);
     }
   }
 }

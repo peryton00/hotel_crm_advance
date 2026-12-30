@@ -1,8 +1,8 @@
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { RestaurantDataService } from '../../../data-access/services/restaurant-data.service';
-import { AdminAuthService } from '../../../core/services/admin-auth.service';
+import { AdminAuthService, isBrowserClient } from '../../../core/services/admin-auth.service';
 import { NetworkStatusService } from '../../../core/services/network-status.service';
 import { SoundService } from '../../../core/services/sound.service';
 import { ToastService } from '../../../core/services/toast.service';
@@ -15,7 +15,7 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
   standalone: true,
   imports: [CommonModule, RouterModule],
   template: `
-    <div class="kds-page">
+    <div class="kds-page" [class.kds-standalone]="isStandalone()">
       <header class="kds-header">
         <div class="kds-title-group">
           <h1 class="heading-display">Kitchen Display</h1>
@@ -57,7 +57,7 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
             }
           </button>
 
-          @if (isKiosk()) {
+          @if (isStandalone()) {
             <button type="button" class="kds-back-link" (click)="auth.logout()">
               <i class="ph ph-sign-out"></i>
               <span>Sign Out</span>
@@ -249,6 +249,13 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
         flex-direction: column;
         gap: 1.25rem;
         min-height: 100%;
+      }
+
+      .kds-page.kds-standalone {
+        min-height: 100dvh;
+        box-sizing: border-box;
+        padding: 1.25rem 1.5rem 2rem;
+        background: var(--color-bg);
       }
 
       .kds-header {
@@ -898,6 +905,7 @@ export class KdsBoardComponent {
   private readonly dataService = inject(RestaurantDataService);
   private readonly toastService = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly router = inject(Router);
   readonly auth = inject(AdminAuthService);
   readonly network = inject(NetworkStatusService);
   readonly soundService = inject(SoundService);
@@ -906,8 +914,8 @@ export class KdsBoardComponent {
   readonly audioUnlocked = signal<boolean>(false);
   readonly unlockingAudio = signal<boolean>(false);
   readonly audioUnlockError = signal<string>('');
-  readonly isKiosk = signal<boolean>(
-    typeof window !== 'undefined' && window.location.search.includes('kiosk=1'),
+  readonly isStandalone = signal<boolean>(
+    isBrowserClient() || (typeof window !== 'undefined' && window.location.pathname === '/kds'),
   );
   readonly showBrowserAudioModal = computed(
     () =>
@@ -989,15 +997,11 @@ export class KdsBoardComponent {
   }
 
   isBrowserEnvironment(): boolean {
-    if (typeof window === 'undefined') return false;
-    const w = window as unknown as { __TAURI__?: unknown; __TAURI_INTERNALS__?: unknown };
-    return !w.__TAURI__ && !w.__TAURI_INTERNALS__;
+    return isBrowserClient();
   }
 
   isKdsLogin(): boolean {
-    if (!this.auth.isAuthenticated()) return false;
-    const role = this.auth.staffRole().toUpperCase();
-    return this.auth.isChef() || role === 'SOUS_CHEF';
+    return this.auth.isAuthenticated() && this.auth.isKdsRole();
   }
 
   async acceptBrowserAudio(): Promise<void> {
