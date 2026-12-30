@@ -288,23 +288,22 @@ export class SoundService {
   async unlockForBrowser(): Promise<boolean> {
     if (typeof window === 'undefined') return false;
     this.setMuted(false);
-    const ctx = await this.ensureAudioContextResumed();
+    const ctx = this.getOrCreateAudioContext();
 
-    if (ctx && ctx.state === 'running') {
-      this.autoplayBlocked.set(false);
-      await this.playViaAudioContext(ctx, this.selectedSoundId());
-      // Also warm up HTMLAudioElement inside the same user gesture
+    if (ctx) {
       try {
-        this.syncAudioElement(this.selectedSoundId());
-        if (this.audioEl) {
-          this.audioEl.volume = 0;
-          await this.audioEl.play().catch(() => {});
-          this.audioEl.pause();
-          this.audioEl.currentTime = 0;
-          this.audioEl.volume = this.volume();
+        if (ctx.state === 'suspended') {
+          await ctx.resume();
         }
-      } catch {}
-      return true;
+      } catch {
+        // Ignore and check state below
+      }
+      if (ctx.state === 'running') {
+        this.autoplayBlocked.set(false);
+        this.playSynthChime(ctx);
+        void this.preloadAudioBuffer(ctx, this.selectedSoundId());
+        return true;
+      }
     }
 
     try {
@@ -346,7 +345,7 @@ export class SoundService {
     }
   }
 
-  private async ensureAudioContextResumed(): Promise<AudioContext | null> {
+  private getOrCreateAudioContext(): AudioContext | null {
     try {
       const AudioCtx =
         window.AudioContext ||
@@ -355,13 +354,47 @@ export class SoundService {
       if (!this.audioCtx) {
         this.audioCtx = new AudioCtx();
       }
-      if (this.audioCtx.state === 'suspended') {
-        await this.audioCtx.resume();
-      }
       return this.audioCtx;
     } catch {
       return null;
     }
+  }
+
+  private async preloadAudioBuffer(ctx: AudioContext, id: string): Promise<AudioBuffer | null> {
+    const src = this.resolveAudioSrc(id);
+    const existing = this.decodedBuffers.get(src);
+    if (existing) return existing;
+    if (typeof fetch !== 'function') return null;
+    try {
+      const resp = await fetch(src);
+      if (!resp.ok) return null;
+      const arr = await resp.arrayBuffer();
+      const buffer = await ctx.decodeAudioData(arr);
+      this.decodedBuffers.set(src, buffer);
+      return buffer;
+    } catch {
+      return null;
+    }
+  }
+
+  private playSynthChime(ctx: AudioContext): void {
+    const notes = [783.99, 987.77, 1174.66];
+    const now = ctx.currentTime;
+    const peak = Math.max(0.35, Math.min(1, this.volume()));
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = now + idx * 0.11;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(peak, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.3);
+    });
   }
 
   private async playViaAudioContext(ctx: AudioContext, id: string): Promise<boolean> {
@@ -372,24 +405,11 @@ export class SoundService {
       if (ctx.state !== 'running') return false;
 
       const src = this.resolveAudioSrc(id);
-      let buffer = this.decodedBuffers.get(src);
-      if (!buffer && typeof fetch === 'function') {
-        try {
-          const resp = await fetch(src);
-          if (resp.ok) {
-            const arr = await resp.arrayBuffer();
-            buffer = await ctx.decodeAudioData(arr);
-            this.decodedBuffers.set(src, buffer);
-          }
-        } catch {
-          // Fall back to synthesized triad below
-        }
-      }
-
+      const buffer = this.decodedBuffers.get(src) || (await this.preloadAudioBuffer(ctx, id));
       if (buffer) {
         const source = ctx.createBufferSource();
         const gain = ctx.createGain();
-        gain.gain.value = this.volume();
+        gain.gain.value = Math.max(0.45, this.volume());
         source.buffer = buffer;
         source.connect(gain);
         gain.connect(ctx.destination);
@@ -397,23 +417,7 @@ export class SoundService {
         return true;
       }
 
-      // Synthesize a crisp 3-note chime directly in Web Audio if buffer fetch/decode fails
-      const notes = [783.99, 987.77, 1174.66];
-      const now = ctx.currentTime;
-      notes.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        const start = now + idx * 0.11;
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(Math.max(0.05, this.volume() * 0.45), start + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(start);
-        osc.stop(start + 0.23);
-      });
+      this.playSynthChime(ctx);
       return true;
     } catch {
       return false;
@@ -434,10 +438,12 @@ export class SoundService {
 
   private playAudio(id: string): void {
     try {
-      if (this.audioCtx && this.audioCtx.state === 'running') {
+      if (this.audioCtx) {
         void this.playViaAudioContext(this.audioCtx, id).then((played) => {
           if (played) {
             this.autoplayBlocked.set(false);
+          } else {
+            this.autoplayBlocked.set(true);
           }
         });
         return;
