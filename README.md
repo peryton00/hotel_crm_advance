@@ -2,8 +2,9 @@
 
 A comprehensive, production-grade restaurant operating system built with Angular 21, TypeScript, and custom SCSS design tokens (zero 3rd-party CSS frameworks). The platform combines two tailored user experiences powered by a shared domain contract layer and reactive mock data repository:
 
-1. **Admin CRM (`/admin/*`)**: High-efficiency operational hub for restaurant managers, floor staff, and kitchen dispatchers. Features real-time KPI metrics, customer 360 profiles, table & QR code generation, menu management, live order queue, itemized billing with GST calculation and print-ready receipts, coupon rules, reservations, loyalty points, feedback reviews, staff directory, and restaurant settings.
-2. **Customer-Facing Digital Ordering Web App (`/menu/*`)**: Mobile-first dining experience designed for guests scanning dining table QR codes (e.g. `/menu/gurukripa-dhaba/table/tbl-07`). Features dish browsing with sticky category navigation, dietary filters (Veg/Non-Veg/Egg/Vegan), interactive dish customization (portions, spice levels, add-on toppings), reactive cart tray, coupon discovery & one-tap redemption, guest identification with demo OTP simulation, and live 5-stage order tracking.
+1. **Admin CRM & Desktop POS (`/admin/*`)**: High-efficiency operational hub for restaurant managers, floor staff, and kitchen dispatchers (wrapped in Tauri 2 for Windows desktop). Features real-time KPI metrics, Kitchen Display System (`/admin/kds`), POS keyboard shortcuts (`F2`/`F4`/`F6`/`F8`/`?`), customer 360 profiles, table & QR code generation, menu management, inventory & recipes, live order queue, itemized billing with GST calculation and ESC/POS thermal receipt printing, coupon rules, reservations, loyalty points, feedback reviews, staff directory, P&L / cash drawer reports, and restaurant settings.
+2. **Customer-Facing Digital Ordering Web App (`customer-menu/`)**: Standalone Next.js mobile-first dining experience designed for guests scanning dining table QR codes (e.g. `/table/<token>`). Features dish browsing, dietary filters, dish customization, reactive cart tray, coupon discovery & redemption, guest identification, UPI Pay-at-Table deep link, and live order tracking.
+3. **WhatsApp Bridge (`whatsapp-bridge/`)**: Local Node/Baileys sidecar on `127.0.0.1:3001` for QR pairing and outbound bill/notification messages.
 
 ---
 
@@ -26,25 +27,25 @@ Strict adherence to the 5 authoritative brand colors:
 HOTEL_CRM/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                 # GitHub Actions CI/CD (Rust clippy/test, Angular test/build, Migrations lint)
+│       └── ci.yml                 # GitHub Actions CI/CD (Rust clippy/test, Angular test/build, Customer Menu)
 ├── backend/
-│   └── api/                       # Rust Axum backend (Tokio, SQLx, Postgres, JWT, Invariants)
-│       ├── src/                   # Domain handlers, services, models, paise math
+│   └── api/                       # Rust Axum backend (Tokio, SQLx, Postgres/SQLite, JWT, Invariants)
+│       ├── migrations_cloud/      # Cloud Supabase forward migrations
+│       ├── migrations_local/      # Local PostgreSQL POS migrations
+│       ├── migrations_sqlite/     # Offline-first SQLite till migrations
+│       ├── src/                   # Domain handlers, services, models, paise math, ESC/POS printer
 │       ├── tests/                 # Integration and domain invariant tests
 │       └── .env.example           # Backend environment template
+├── customer-menu/                 # Next.js 16 public QR ordering app (Cloudflare Workers / OpenNext)
 ├── frontend/
-│   └── restaurant-web/            # Angular 21 standalone frontend
-│       ├── src/app/
-│       │   ├── core/              # Config, guards, models, services, contract tests
-│       │   ├── shared/            # Reusable UI components & pipes
-│       │   ├── layouts/           # AdminLayout & CustomerLayout
-│       │   ├── features/          # Feature views (Admin & Customer)
-│       │   ├── data-access/       # Authoritative RestaurantDataService & API client
-│       │   └── styles/            # SCSS design tokens, typography, utilities
+│   └── restaurant-web/            # Angular 21 standalone Admin CRM & POS frontend
+├── src-tauri/                     # Tauri 2 Windows desktop wrapper & raw printer commands
+├── whatsapp-bridge/               # Local Baileys WhatsApp sidecar (port 3001)
 ├── supabase/
-│   └── migrations/                # Supabase PostgreSQL migrations (001 to 005)
-├── docs/                          # Comprehensive architecture & design docs
-├── .gitignore                     # Production-ready git ignore (Node, Rust, secrets, OS)
+│   └── schema.sql                 # Master cloud PostgreSQL schema
+├── docs/                          # Architecture, audit & deployment guides
+├── .env.example                   # Root environment template
+├── .gitignore                     # Excludes .env, target, node_modules, dist, installers & local DBs
 ├── package.json                   # Root orchestrator scripts
 └── README.md
 ```
@@ -59,38 +60,41 @@ HOTEL_CRM/
 - **PostgreSQL / Supabase**: Local Postgres instance or Supabase project URL
 
 ### 2. Backend Setup (Rust Axum)
+> **Environment Note**: `AppConfig::from_env()` loads `.env` from the current working directory first, then `backend/api/.env` (without overwriting already-set keys). Keep `PORT` and `ALLOWED_ORIGINS` consistent if both files exist, omit trailing slashes from `ALLOWED_ORIGINS`, percent-encode special characters in `DATABASE_URL` passwords (e.g., `@` → `%40`), and use `?sslmode=require` (not `?pgbouncer=true`).
+
 ```bash
 cd backend/api
 cp .env.example .env
-# Edit .env with your DATABASE_URL and SUPABASE_JWT_SECRET
+# Edit .env with your DATABASE_URL and SUPABASE_JWT_SECRET (or POS_SESSION_SECRET for local mode)
 cargo test
 cargo run
 ```
-Backend API will start on `http://127.0.0.1:3000`.
+Backend API will start on `http://127.0.0.1:3000` (or the configured `PORT`).
 
 ### 3. Database Migrations
-Apply migrations in sequence using Supabase CLI or psql:
+For a fresh Supabase cloud project, apply `supabase/schema.sql` once, then run the migrator binary for forward migrations in `backend/api/migrations_cloud/`:
 ```bash
-supabase db push
-# Or run sql scripts in supabase/migrations/ sequentially:
-# 20261027000001_core_schema.sql
-# 20261027000002_billing_and_payments.sql
-# 20261027000003_inventory_and_recipes.sql
-# 20261027000004_coupons_and_reservations.sql
-# 20261027000005_rls_and_functions.sql
+cargo run --manifest-path backend/api/Cargo.toml --bin migrate
 ```
+For full production & offline SQLite till setup, see [docs/PRODUCTION_DEPLOYMENT_GUIDE.md](docs/PRODUCTION_DEPLOYMENT_GUIDE.md).
 
-### 4. Frontend Setup (Angular 21)
+### 4. Frontend & Customer Menu Setup
 ```bash
+# Admin CRM & POS (Angular 21)
 cd frontend/restaurant-web
 npm install
 npm test -- --watch=false
 npm run build
 npm start
+
+# Public QR Menu (Next.js)
+cd ../../customer-menu
+npm install
+npm run dev
 ```
-Frontend will be available at `http://localhost:4200/`.
 - **Admin CRM**: `http://localhost:4200/admin/dashboard`
-- **Customer Menu**: `http://localhost:4200/menu/gurukripa-dhaba/table/tbl-07`
+- **Kitchen Display (KDS)**: `http://localhost:4200/admin/kds`
+- **Customer Menu**: `http://localhost:3000/table/<table-token>`
 
 ---
 
@@ -98,6 +102,7 @@ Frontend will be available at `http://localhost:4200/`.
 
 GitHub Actions workflow is configured in [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 - **Rust Backend**: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `cargo build --release`.
-- **Frontend**: Prettier lint check, Vitest test suite (`229 passing tests`), Angular production build (`ng build`).
-- **Database Migrations**: Automated verification of all 5 forward SQL migration files.
+- **Frontend**: Prettier lint check, Vitest test suite (`342` passing tests), Angular production build (`ng build`).
+- **Customer Menu**: Next.js TypeScript & production build (`next build`).
+- **Database Migrations**: Automated schema check (`build_cloud_schema.py --check`) and PostgreSQL dump/restore verification.
 - **Deploy**: Automatic Render deployment trigger on pushes to `main`.
