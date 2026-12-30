@@ -1,0 +1,298 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DEFAULT_API_BASE_URL, isFloorRole, normalizeBaseUrl } from './utils';
+
+const STORAGE_BASE_URL_KEY = '@waiter_app_api_base_url';
+const STORAGE_SESSION_KEY = '@waiter_app_session';
+
+export interface StaffUser {
+  id: string;
+  restaurant_id: string;
+  name: string;
+  role: string;
+  email?: string;
+  phone?: string;
+  shift?: string;
+  assigned_section?: string;
+  login_id?: string;
+}
+
+export interface AuthSession {
+  token: string;
+  user: StaffUser;
+}
+
+export type ServiceRequestType =
+  | 'CALL_WAITER'
+  | 'WATER'
+  | 'CUTLERY'
+  | 'BILL'
+  | 'CUSTOM'
+  | 'ORDER_READY'
+  | string;
+
+export interface ServiceRequest {
+  id: string;
+  restaurant_id: string;
+  table_id: string;
+  table_number?: string | null;
+  seating_session_id?: string | null;
+  assigned_waiter_id?: string | null;
+  request_type: ServiceRequestType;
+  note?: string | null;
+  status: 'PENDING' | 'ACKNOWLEDGED' | 'DONE' | string;
+  acknowledged_by?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RestaurantTable {
+  id: string;
+  restaurant_id: string;
+  table_number: string;
+  capacity: number;
+  section: string;
+  status: string;
+  active_order_id?: string | null;
+  assigned_staff_id?: string | null;
+  assigned_waiter_id?: string | null;
+  current_seating_session_id?: string | null;
+}
+
+export interface MenuCategory {
+  id: string;
+  name: string;
+  display_order: number;
+  is_active: boolean;
+}
+
+export interface MenuItem {
+  id: string;
+  category_id?: string | null;
+  name: string;
+  description?: string | null;
+  base_price_paise: number;
+  is_veg: boolean;
+  is_available: boolean;
+}
+
+export interface CreateOrderPayload {
+  order_type: 'dine_in';
+  table_id: string;
+  seating_session_id?: string | null;
+  items: Array<{
+    menu_item_id: string;
+    item_name: string;
+    quantity: number;
+    unit_price_paise: number;
+    notes?: string;
+  }>;
+  notes?: string;
+}
+
+export interface CreatedOrder {
+  id: string;
+  order_number: string;
+  status: string;
+  total_amount_paise: number;
+}
+
+let cachedBaseUrl: string | null = null;
+let cachedToken: string | null = null;
+
+export async function getApiBaseUrl(): Promise<string> {
+  if (cachedBaseUrl) return cachedBaseUrl;
+  const stored = await AsyncStorage.getItem(STORAGE_BASE_URL_KEY);
+  cachedBaseUrl = stored ? normalizeBaseUrl(stored) : DEFAULT_API_BASE_URL;
+  return cachedBaseUrl;
+}
+
+export async function setApiBaseUrl(url: string): Promise<string> {
+  const normalized = normalizeBaseUrl(url);
+  cachedBaseUrl = normalized;
+  await AsyncStorage.setItem(STORAGE_BASE_URL_KEY, normalized);
+  return normalized;
+}
+
+export async function getSavedSession(): Promise<AuthSession | null> {
+  const raw = await AsyncStorage.getItem(STORAGE_SESSION_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as AuthSession;
+    if (!parsed?.token || !parsed?.user?.id || !isFloorRole(parsed.user.role)) {
+      await AsyncStorage.removeItem(STORAGE_SESSION_KEY);
+      return null;
+    }
+    cachedToken = parsed.token;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearSession(): Promise<void> {
+  cachedToken = null;
+  await AsyncStorage.removeItem(STORAGE_SESSION_KEY);
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const baseUrl = await getApiBaseUrl();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(init.headers as Record<string, string> | undefined),
+  };
+  if (cachedToken) {
+    headers.Authorization = `Bearer ${cachedToken}`;
+  }
+
+  const res = await fetch(`${baseUrl}${path}`, { ...init, headers });
+  const text = await res.text();
+  let json: any = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null;
+  }
+
+  if (!res.ok) {
+    const msg =
+      json?.error ||
+      json?.message ||
+      json?.data?.message ||
+      `Request failed (${res.status})`;
+    throw new Error(msg);
+  }
+
+  return (json && typeof json === 'object' && 'data' in json ? json.data : json) as T;
+}
+
+export async function loginStaff(loginId: string, password: string): Promise<AuthSession> {
+  const data = await request<AuthSession>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ login_id: loginId.trim(), password }),
+  });
+
+  if (!isFloorRole(data?.user?.role)) {
+    throw new Error('Access restricted to floor staff (Waiter, Captain, Staff, Manager, Admin).');
+  }
+
+  cachedToken = data.token;
+  await AsyncStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(data));
+  return data;
+}
+
+export async function registerPushToken(pushToken: string, platform: string): Promise<void> {
+  await request('/staff/push-token', {
+    method: 'POST',
+    body: JSON.stringify({ push_token: pushToken, platform }),
+  });
+}
+
+export async function listServiceRequests(status = 'ACTIVE'): Promise<ServiceRequest[]> {
+  return request<ServiceRequest[]>(`/service-requests?status=${encodeURIComponent(status)}`);
+}
+
+export async function ackServiceRequest(id: string): Promise<ServiceRequest> {
+  return request<ServiceRequest>(`/service-requests/${encodeURIComponent(id)}/ack`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function doneServiceRequest(id: string): Promise<ServiceRequest> {
+  return request<ServiceRequest>(`/service-requests/${encodeURIComponent(id)}/done`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function listTables(): Promise<RestaurantTable[]> {
+  return request<RestaurantTable[]>('/tables');
+}
+
+export async function claimTable(tableId: string): Promise<RestaurantTable> {
+  return request<RestaurantTable>(`/tables/${encodeURIComponent(tableId)}/claim`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function releaseTable(tableId: string): Promise<RestaurantTable> {
+  return request<RestaurantTable>(`/tables/${encodeURIComponent(tableId)}/release`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function listMenuCategories(): Promise<MenuCategory[]> {
+  return request<MenuCategory[]>('/menu/categories');
+}
+
+export async function listMenuItems(): Promise<MenuItem[]> {
+  return request<MenuItem[]>('/menu/items');
+}
+
+export async function createDineInOrder(payload: CreateOrderPayload): Promise<CreatedOrder> {
+  return request<CreatedOrder>('/orders', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface SseEvent {
+  event: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Connects to GET /events SSE stream using XMLHttpRequest (supports Bearer header on RN).
+ * Calls onEvent for each parsed JSON frame; caller pairs this with a fallback poll.
+ */
+export function subscribeToEvents(
+  onEvent: (evt: SseEvent) => void,
+  onDisconnect?: () => void
+): () => void {
+  let closed = false;
+  let xhr: XMLHttpRequest | null = null;
+  let processedLength = 0;
+
+  void (async () => {
+    const baseUrl = await getApiBaseUrl();
+    if (closed || !cachedToken) return;
+
+    xhr = new XMLHttpRequest();
+    xhr.open('GET', `${baseUrl}/events`, true);
+    xhr.setRequestHeader('Authorization', `Bearer ${cachedToken}`);
+    xhr.setRequestHeader('Accept', 'text/event-stream');
+
+    xhr.onprogress = () => {
+      if (closed || !xhr) return;
+      const chunk = xhr.responseText.slice(processedLength);
+      processedLength = xhr.responseText.length;
+      for (const line of chunk.split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const payload = trimmed.slice(5).trim();
+        if (!payload) continue;
+        try {
+          const parsed = JSON.parse(payload) as SseEvent;
+          if (parsed?.event) onEvent(parsed);
+        } catch {
+          // Ignore malformed keepalive frames
+        }
+      }
+    };
+
+    xhr.onerror = () => {
+      if (!closed) onDisconnect?.();
+    };
+    xhr.onloadend = () => {
+      if (!closed) onDisconnect?.();
+    };
+    xhr.send();
+  })();
+
+  return () => {
+    closed = true;
+    xhr?.abort();
+  };
+}

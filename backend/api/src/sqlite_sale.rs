@@ -1880,6 +1880,9 @@ async fn order_status(
     sqlx::query("INSERT INTO sync_outbox(event_id,aggregate_type,aggregate_id,event_type,payload,idempotency_key) VALUES(?,'order',?,'ORDER_STATUS_UPDATED',?,?)").bind(&event).bind(&id).bind(json!({"to_status":status.to_lowercase()}).to_string()).bind(&event).execute(&mut *tx).await?;
     let order = snapshot(&mut tx, &rid, &id).await?;
     tx.commit().await?;
+    if status == "READY" {
+        floor::create_order_ready_alert_sqlite(&s.pool, &rid, &id, &order).await;
+    }
     crate::ws::broadcast_new_order(&order);
     ok(order)
 }
@@ -3946,5 +3949,264 @@ mod sale_tests {
         assert_eq!(pnl["data"]["operating_expenses_paise"], 10000);
         assert_eq!(pnl["data"]["payroll_paid_paise"], 5000);
         assert_eq!(pnl["data"]["net_profit_paise"], revenue - 15000);
+    }
+
+    async fn setup_waiter_env() -> (axum::Router, String, String, String, String, String) {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations_sqlite")
+            .run(&pool)
+            .await
+            .unwrap();
+        let app = routes(pool);
+        let (_, auth) = call(
+            &app,
+            "POST",
+            "auth/setup",
+            json!({"login_id":"admin","password":"test-password-only"}),
+            "",
+        )
+        .await;
+        let admin_token = auth["data"]["token"].as_str().unwrap().to_string();
+
+        let (st, waiter_res) = call(
+            &app,
+            "POST",
+            "restaurants/staff",
+            json!({
+                "name": "Ravi Waiter",
+                "role": "WAITER",
+                "login_id": "ravi_waiter",
+                "password": "waiter-password-123",
+                "assigned_section": "Patio"
+            }),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{waiter_res}");
+        let waiter_id = waiter_res["data"]["id"].as_str().unwrap().to_string();
+
+        let (st, waiter_auth) = call(
+            &app,
+            "POST",
+            "auth/login",
+            json!({"login_id":"ravi_waiter","password":"waiter-password-123"}),
+            "",
+        )
+        .await;
+        assert_eq!(st, 200, "{waiter_auth}");
+        let waiter_token = waiter_auth["data"]["token"].as_str().unwrap().to_string();
+
+        let (st, t1) = call(
+            &app,
+            "POST",
+            "tables",
+            json!({"table_number":"T-101","capacity":4,"section":"Patio"}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{t1}");
+        let t1_id = t1["data"]["id"].as_str().unwrap().to_string();
+
+        let (st, t2) = call(
+            &app,
+            "POST",
+            "tables",
+            json!({"table_number":"T-102","capacity":4,"section":"Main Hall"}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{t2}");
+        let t2_id = t2["data"]["id"].as_str().unwrap().to_string();
+
+        (app, admin_token, waiter_token, waiter_id, t1_id, t2_id)
+    }
+
+    #[tokio::test]
+    async fn waiter_assignment_and_role_enforcement() {
+        let (app, admin_token, waiter_token, waiter_id, t1_id, _) = setup_waiter_env().await;
+
+        // Waiter cannot assign default waiter to table
+        let (st, _) = call(
+            &app,
+            "PUT",
+            &format!("tables/{t1_id}/assign-waiter"),
+            json!({"assigned_waiter_id": waiter_id}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 403);
+
+        // Admin assigns default waiter to table
+        let (st, assigned) = call(
+            &app,
+            "PUT",
+            &format!("tables/{t1_id}/assign-waiter"),
+            json!({"assigned_waiter_id": waiter_id}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{assigned}");
+        assert_eq!(assigned["data"]["assigned_waiter_id"], waiter_id);
+
+        // Admin creates dine-in order and assigns waiter to order
+        let (st, ord) = call(
+            &app,
+            "POST",
+            "orders",
+            json!({"order_type":"dine_in","table_id":t1_id,"items":[{"menu_item_id":"33333333-0000-0000-0000-000000000001","quantity":1}]}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{ord}");
+        let ord_id = ord["data"]["id"].as_str().unwrap();
+
+        let (st, ord_assigned) = call(
+            &app,
+            "PUT",
+            &format!("orders/{ord_id}/assign-waiter"),
+            json!({"assigned_waiter_id": waiter_id}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{ord_assigned}");
+        assert_eq!(ord_assigned["data"]["assigned_waiter_id"], waiter_id);
+    }
+
+    #[tokio::test]
+    async fn waiter_multi_table_claim_and_release() {
+        let (app, admin_token, waiter_token, waiter_id, t1_id, t2_id) = setup_waiter_env().await;
+
+        // Cannot claim AVAILABLE table with no active seating session
+        let (st, _) = call(&app, "POST", &format!("tables/{t1_id}/claim"), json!({}), &waiter_token).await;
+        assert_eq!(st, 400);
+
+        // Seat both tables via dine-in orders
+        for tid in [&t1_id, &t2_id] {
+            let (st, ord) = call(
+                &app,
+                "POST",
+                "orders",
+                json!({"order_type":"dine_in","table_id":tid,"items":[{"menu_item_id":"33333333-0000-0000-0000-000000000001","quantity":1}]}),
+                &admin_token,
+            )
+            .await;
+            assert_eq!(st, 200, "{ord}");
+        }
+
+        // Same waiter claims both tables
+        let (st, c1) = call(&app, "POST", &format!("tables/{t1_id}/claim"), json!({}), &waiter_token).await;
+        assert_eq!(st, 200, "{c1}");
+        assert_eq!(c1["data"]["assigned_waiter_id"], waiter_id);
+
+        let (st, c2) = call(&app, "POST", &format!("tables/{t2_id}/claim"), json!({}), &waiter_token).await;
+        assert_eq!(st, 200, "{c2}");
+        assert_eq!(c2["data"]["assigned_waiter_id"], waiter_id);
+
+        // Release first table
+        let (st, r1) = call(&app, "POST", &format!("tables/{t1_id}/release"), json!({}), &waiter_token).await;
+        assert_eq!(st, 200, "{r1}");
+        assert!(r1["data"]["assigned_waiter_id"].is_null());
+    }
+
+    #[tokio::test]
+    async fn public_service_request_cooldown_and_ack_done_flow() {
+        let (app, _admin_token, waiter_token, waiter_id, t1_id, _) = setup_waiter_env().await;
+
+        // Public service request resolves assigned_waiter_id via section fallback ("Patio")
+        let (st, req1) = call(
+            &app,
+            "POST",
+            &format!("public/tables/{t1_id}/service-request"),
+            json!({"request_type":"WATER","note":"2 glasses"}),
+            "",
+        )
+        .await;
+        assert_eq!(st, 200, "{req1}");
+        assert_eq!(req1["data"]["assigned_waiter_id"], waiter_id);
+        assert_eq!(req1["data"]["status"], "PENDING");
+        let req_id = req1["data"]["id"].as_str().unwrap().to_string();
+
+        // Second request within 30 seconds hits 429 cooldown
+        let (st, req2) = call(
+            &app,
+            "POST",
+            &format!("public/tables/{t1_id}/service-request"),
+            json!({"request_type":"BILL"}),
+            "",
+        )
+        .await;
+        assert_eq!(st, 429, "{req2}");
+
+        // Waiter lists and acknowledges, then marks done
+        let (st, list) = call(&app, "GET", "service-requests?status=PENDING", Value::Null, &waiter_token).await;
+        assert_eq!(st, 200, "{list}");
+        assert_eq!(list["data"].as_array().unwrap().len(), 1);
+
+        let (st, ack) = call(&app, "POST", &format!("service-requests/{req_id}/ack"), json!({}), &waiter_token).await;
+        assert_eq!(st, 200, "{ack}");
+        assert_eq!(ack["data"]["status"], "ACKNOWLEDGED");
+        assert_eq!(ack["data"]["acknowledged_by"], waiter_id);
+
+        let (st, done) = call(&app, "POST", &format!("service-requests/{req_id}/done"), json!({}), &waiter_token).await;
+        assert_eq!(st, 200, "{done}");
+        assert_eq!(done["data"]["status"], "DONE");
+    }
+
+    #[tokio::test]
+    async fn kds_order_ready_creates_alert_and_registers_push_token() {
+        let (app, admin_token, waiter_token, waiter_id, t1_id, _) = setup_waiter_env().await;
+
+        let (st, tok) = call(
+            &app,
+            "POST",
+            "staff/push-token",
+            json!({"push_token":"ExponentPushToken[test-token-123]","platform":"android"}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{tok}");
+
+        let (st, _) = call(
+            &app,
+            "PUT",
+            &format!("tables/{t1_id}/assign-waiter"),
+            json!({"assigned_waiter_id": waiter_id}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200);
+
+        let (st, ord) = call(
+            &app,
+            "POST",
+            "orders",
+            json!({"order_type":"dine_in","table_id":t1_id,"items":[{"menu_item_id":"33333333-0000-0000-0000-000000000001","quantity":2}]}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{ord}");
+        let ord_id = ord["data"]["id"].as_str().unwrap();
+
+        let (st, ready) = call(
+            &app,
+            "PUT",
+            &format!("orders/{ord_id}/status"),
+            json!({"status":"READY"}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{ready}");
+
+        let (st, list) = call(&app, "GET", "service-requests", Value::Null, &waiter_token).await;
+        assert_eq!(st, 200, "{list}");
+        let alerts = list["data"].as_array().unwrap();
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0]["request_type"], "ORDER_READY");
+        assert_eq!(alerts[0]["assigned_waiter_id"], waiter_id);
+        assert_eq!(alerts[0]["status"], "PENDING");
     }
 }

@@ -95,6 +95,12 @@ pub fn create_router(state: AppState) -> Router {
         .route("/tables/:id", delete(table_routes::delete_table))
         .route("/tables/:id/status", put(table_routes::update_table_status))
         .route("/tables/:id/assign", put(table_routes::assign_table_staff))
+        .route(
+            "/tables/:id/assign-waiter",
+            put(table_routes::assign_table_waiter),
+        )
+        .route("/tables/:id/claim", post(table_routes::claim_table))
+        .route("/tables/:id/release", post(table_routes::release_table))
         .route("/tables/transfer", post(table_routes::transfer_table))
         // Menu
         .route(
@@ -126,6 +132,27 @@ pub fn create_router(state: AppState) -> Router {
         .route("/orders/:id/items", put(order_routes::update_order_items))
         .route("/orders/:id/status", put(order_routes::update_order_status))
         .route("/orders/:id/server", put(order_routes::assign_order_server))
+        .route(
+            "/orders/:id/assign-waiter",
+            put(order_routes::assign_order_waiter),
+        )
+        // Service requests & push tokens
+        .route(
+            "/service-requests",
+            get(table_routes::list_service_requests),
+        )
+        .route(
+            "/service-requests/:id/ack",
+            post(table_routes::ack_service_request),
+        )
+        .route(
+            "/service-requests/:id/done",
+            post(table_routes::done_service_request),
+        )
+        .route(
+            "/staff/push-token",
+            post(table_routes::register_push_token),
+        )
         // Billing & payments
         .route("/payments", post(billing_routes::record_payment))
         .route("/orders/:id/settle", post(billing_routes::settle_order))
@@ -222,6 +249,10 @@ pub fn create_router(state: AppState) -> Router {
         .route(
             "/public/tables/:token",
             get(public_routes::get_public_table),
+        )
+        .route(
+            "/api/v1/public/tables/:tableId/service-request",
+            post(table_routes::public_service_request),
         )
         .route(
             "/public/receipts/:key",

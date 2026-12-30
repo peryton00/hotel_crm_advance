@@ -1322,6 +1322,12 @@ import { environment } from '../../../../environments/environment';
                 <div class="table-section-tag">
                   <i class="ph ph-map-pin"></i>
                   <span>{{ tbl.section }}</span>
+                  @if (tbl.assignedWaiterId) {
+                    <span class="waiter-badge-pill" title="Assigned Waiter">
+                      <i class="ph ph-user-circle-check"></i>
+                      <span>{{ getAssignedWaiterName(tbl) }}</span>
+                    </span>
+                  }
                 </div>
 
                 <div class="table-token-box">
@@ -1437,6 +1443,27 @@ import { environment } from '../../../../environments/environment';
                       <option value="">Dynamic (Assigned per Order)</option>
                       @for (s of staffMembers(); track s.id) {
                         <option [value]="s.id">{{ s.name }} ({{ s.role }})</option>
+                      }
+                    </select>
+                  </div>
+                }
+
+                <!-- Waiter Assignment (Admin / Manager) -->
+                @if (canManageWaiters()) {
+                  <div class="status-select-wrap">
+                    <label class="text-xs text-muted" [attr.for]="'waiter-' + tbl.id">
+                      <i class="ph ph-user-circle-check"></i> Assigned Waiter:
+                    </label>
+                    <select
+                      [id]="'waiter-' + tbl.id"
+                      class="form-select status-dropdown"
+                      [ngModel]="tbl.assignedWaiterId || ''"
+                      (ngModelChange)="onAssignTableWaiter(tbl.id, $event)"
+                      (click)="$event.stopPropagation()"
+                    >
+                      <option value="">Unassigned</option>
+                      @for (w of waiterStaffMembers(); track w.id) {
+                        <option [value]="w.id">{{ w.name }} ({{ w.role }})</option>
                       }
                     </select>
                   </div>
@@ -1630,6 +1657,38 @@ import { environment } from '../../../../environments/environment';
                   </div>
                 } @empty {
                   <p>No active orders for this table.</p>
+                }
+              </div>
+
+              <!-- Assigned Waiter -->
+              <div class="drawer-section">
+                <div
+                  style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;"
+                >
+                  <label class="drawer-label" for="drawerWaiterSelect" style="margin-bottom: 0;">
+                    Assigned Waiter
+                  </label>
+                  @if (insTbl.assignedWaiterId) {
+                    <span class="waiter-badge-pill">
+                      <i class="ph ph-user-circle-check"></i>
+                      <span>{{ getAssignedWaiterName(insTbl) }}</span>
+                    </span>
+                  } @else {
+                    <span class="text-xs text-muted">Unassigned</span>
+                  }
+                </div>
+                @if (canManageWaiters()) {
+                  <select
+                    id="drawerWaiterSelect"
+                    class="form-select"
+                    [ngModel]="insTbl.assignedWaiterId || ''"
+                    (ngModelChange)="onAssignTableWaiter(insTbl.id, $event)"
+                  >
+                    <option value="">Unassigned</option>
+                    @for (w of waiterStaffMembers(); track w.id) {
+                      <option [value]="w.id">{{ w.name }} ({{ w.role }})</option>
+                    }
+                  </select>
                 }
               </div>
 
@@ -6756,6 +6815,23 @@ import { environment } from '../../../../environments/environment';
         font-weight: 600;
       }
 
+      .waiter-badge-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-left: auto;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #1d4ed8;
+        background: rgba(59, 130, 246, 0.1);
+        border: 1px solid rgba(59, 130, 246, 0.2);
+        transition:
+          transform 120ms ease-out,
+          background-color 120ms ease-out;
+      }
+
       .table-card-actions {
         display: flex;
         align-items: center;
@@ -8614,6 +8690,14 @@ export class TableListComponent implements OnInit {
   tables = this.mock.tables;
   restaurant = this.mock.restaurant;
   staffMembers = this.dataService.staffMembers;
+  readonly canManageWaiters = computed(() => this.adminAuth.isManager());
+  readonly waiterStaffMembers = computed(() =>
+    this.staffMembers().filter(
+      (s) =>
+        s.status === 'ACTIVE' &&
+        ['WAITER', 'CAPTAIN', 'STAFF'].includes((s.role || '').toUpperCase()),
+    ),
+  );
   menuItems = this.mock.menuItems;
   categories = this.mock.categories;
 
@@ -9901,6 +9985,30 @@ export class TableListComponent implements OnInit {
     const staffId = staffIdStr && staffIdStr.trim().length > 0 ? staffIdStr : null;
     this.dataService.assignTableStaff(tableId, staffId);
     this.toastService.success('Table staff assignment updated');
+  }
+
+  getAssignedWaiterName(tbl: Table): string {
+    if (tbl.assignedWaiterName) return tbl.assignedWaiterName;
+    if (!tbl.assignedWaiterId) return '';
+    return this.staffMembers().find((s) => s.id === tbl.assignedWaiterId)?.name || 'Assigned';
+  }
+
+  async onAssignTableWaiter(tableId: string, waiterIdStr: string): Promise<void> {
+    const waiterId = waiterIdStr && waiterIdStr.trim().length > 0 ? waiterIdStr.trim() : null;
+    const res = await this.dataService.assignWaiterToTable(tableId, waiterId);
+    if (!res.success) {
+      this.toastService.error(res.error || 'Failed to update assigned waiter');
+      return;
+    }
+    const curIns = this.selectedTableForInspector();
+    if (curIns && curIns.id === tableId) {
+      const updated = this.tables().find((t) => t.id === tableId);
+      if (updated) this.selectedTableForInspector.set(updated);
+    }
+    const name = waiterId
+      ? this.staffMembers().find((s) => s.id === waiterId)?.name || 'Waiter'
+      : 'Unassigned';
+    this.toastService.success(waiterId ? `Waiter assigned: ${name}` : 'Waiter unassigned');
   }
 
   isCanvasFullscreen = signal<boolean>(false);

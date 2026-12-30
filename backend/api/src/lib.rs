@@ -6,6 +6,7 @@ pub mod local_database;
 pub mod migrations;
 pub mod models;
 pub mod printer;
+pub mod push;
 pub mod repositories;
 pub mod routes;
 pub mod server;

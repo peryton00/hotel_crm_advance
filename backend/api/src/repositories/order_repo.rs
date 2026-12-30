@@ -1092,6 +1092,18 @@ impl OrderRepository {
             crate::ws::broadcast_table_status(tbl_id, &tbl_num, "AVAILABLE", true, None);
         }
 
+        if !current_order.status.eq_ignore_ascii_case("READY")
+            && new_status.eq_ignore_ascii_case("READY")
+        {
+            crate::routes::table_routes::create_order_ready_alert_pg(
+                pool,
+                restaurant_id,
+                order_id,
+                &updated_order,
+            )
+            .await;
+        }
+
         Ok(OrderWithItems {
             order: updated_order,
             items,

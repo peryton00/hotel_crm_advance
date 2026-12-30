@@ -169,3 +169,42 @@ pub async fn assign_order_server(
 
     Ok(Json(ApiResponse::success(order)))
 }
+
+pub async fn assign_order_waiter(
+    State(pool): State<PgPool>,
+    tenant: TenantContext,
+    Path(order_id): Path<Uuid>,
+    Json(req): Json<crate::push::AssignWaiterRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    if !matches!(tenant.staff_role.to_uppercase().as_str(), "ADMIN" | "MANAGER") {
+        return Err(AppError::Forbidden("Admin or Manager role required".into()));
+    }
+    let valid_waiter_id = match req.assigned_waiter_id {
+        Some(id) => Some(
+            sqlx::query_scalar::<_, Uuid>(
+                "SELECT id FROM staff_members WHERE restaurant_id = $1 AND is_active = true AND (id = $2 OR auth_user_id = $2) LIMIT 1",
+            )
+            .bind(tenant.restaurant_id)
+            .bind(id)
+            .fetch_optional(&pool)
+            .await?
+            .ok_or_else(|| AppError::BadRequest("Unknown or inactive staff member".into()))?,
+        ),
+        None => None,
+    };
+
+    let updated = sqlx::query_scalar::<_, Uuid>(
+        "UPDATE orders SET assigned_waiter_id = $3, updated_at = NOW() WHERE restaurant_id = $1 AND id = $2 RETURNING id",
+    )
+    .bind(tenant.restaurant_id)
+    .bind(order_id)
+    .bind(valid_waiter_id)
+    .fetch_optional(&pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Order not found".into()))?;
+
+    let order = OrderRepository::get_order(&pool, tenant.restaurant_id, updated)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Order not found".into()))?;
+    Ok(Json(ApiResponse::success(order)))
+}

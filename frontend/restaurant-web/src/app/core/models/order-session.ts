@@ -13,6 +13,8 @@ export interface OrderSessionGroup {
   customerName: string;
   customerPhone?: string;
   serverStaffId?: string;
+  assignedWaiterId?: string;
+  assignedWaiterName?: string;
   createdAt: string;
   latestCreatedAt: string;
   grandSubtotal: number;
@@ -121,6 +123,8 @@ export function groupOrdersIntoSessions(ordersList: Order[]): OrderSessionGroup[
     const hasSplit = sorted.some((r) => r.isSplit);
     const splitCnt = sorted.find((r) => r.isSplit)?.splitCount;
 
+    const waiterOrder = sorted.find((r) => r.assignedWaiterId);
+
     groups.push({
       sessionId: sId,
       primaryOrder: primary,
@@ -135,6 +139,8 @@ export function groupOrdersIntoSessions(ordersList: Order[]): OrderSessionGroup[
       customerName: primary.customerName || 'Walk-in Guest',
       customerPhone: primary.customerPhone,
       serverStaffId: sorted.find((r) => r.serverStaffId)?.serverStaffId || primary.serverStaffId,
+      assignedWaiterId: waiterOrder?.assignedWaiterId || primary.assignedWaiterId,
+      assignedWaiterName: waiterOrder?.assignedWaiterName || primary.assignedWaiterName,
       createdAt: primary.createdAt,
       latestCreatedAt: latest.createdAt,
       grandSubtotal,

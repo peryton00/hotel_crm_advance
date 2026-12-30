@@ -12,6 +12,8 @@ export interface Table {
   orderingEnabled: boolean;
   currentSeatingSessionId?: string;
   assignedStaffId?: string;
+  assignedWaiterId?: string;
+  assignedWaiterName?: string;
   activeOrderId?: string;
   posX?: number;
   posY?: number;

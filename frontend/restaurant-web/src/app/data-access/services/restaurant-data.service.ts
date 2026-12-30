@@ -1516,6 +1516,11 @@ export class RestaurantDataService {
           currentSeatingSessionId: t.current_seating_session_id,
           activeOrderId: t.active_order_id,
           assignedStaffId: t.assigned_staff_id,
+          assignedWaiterId: t.assigned_waiter_id || t.assignedWaiterId || undefined,
+          assignedWaiterName:
+            t.assigned_waiter_name ||
+            t.assignedWaiterName ||
+            this.resolveWaiterName(t.assigned_waiter_id || t.assignedWaiterId),
         }));
 
         // Restore layout and pending status only for tables confirmed by the API.
@@ -1764,6 +1769,11 @@ export class RestaurantDataService {
       totalAmount: totalAmountPaise / 100,
       notes: base.notes || '',
       serverStaffId: base.server_staff_id || base.serverStaffId,
+      assignedWaiterId: base.assigned_waiter_id || base.assignedWaiterId || undefined,
+      assignedWaiterName:
+        base.assigned_waiter_name ||
+        base.assignedWaiterName ||
+        this.resolveWaiterName(base.assigned_waiter_id || base.assignedWaiterId),
       createdAt: base.created_at || base.createdAt || new Date().toISOString(),
       updatedAt: base.updated_at || base.updatedAt || new Date().toISOString(),
       settledAt: base.settled_at || base.settledAt,
@@ -3106,6 +3116,22 @@ export class RestaurantDataService {
       this.handleIncomingReservation(resData);
       return;
     }
+    if (raw.event === 'TABLE_WAITER_ASSIGNED' || raw.type === 'TABLE_WAITER_ASSIGNED') {
+      const tableId = raw.table_id || raw.tableId;
+      if (!tableId) return;
+      const waiterId: string | undefined =
+        raw.assigned_waiter_id || raw.assignedWaiterId || undefined;
+      const waiterName: string | undefined =
+        raw.assigned_waiter_name || raw.assignedWaiterName || this.resolveWaiterName(waiterId);
+      this.tables.set(
+        this.tables().map((t) =>
+          t.id === tableId
+            ? { ...t, assignedWaiterId: waiterId, assignedWaiterName: waiterName }
+            : t,
+        ),
+      );
+      return;
+    }
     if (
       raw.event === 'TABLE_STATUS_CHANGED' ||
       raw.event === 'RESTAURANT_STATUS_CHANGED' ||
@@ -4131,6 +4157,120 @@ export class RestaurantDataService {
     }
 
     return { success: true, splitBill: settledBill };
+  }
+
+  private resolveWaiterName(waiterId: string | null | undefined): string | undefined {
+    if (!waiterId) return undefined;
+    return this.staffMembers().find((s) => s.id === waiterId)?.name || undefined;
+  }
+
+  async assignWaiterToTable(
+    tableId: string,
+    waiterId: string | null,
+  ): Promise<{ success: boolean; error?: string }> {
+    const normalizedId = waiterId && waiterId.trim() ? waiterId.trim() : null;
+    const prevTables = this.tables();
+    const optimisticName = this.resolveWaiterName(normalizedId);
+    this.tables.set(
+      prevTables.map((t) =>
+        t.id === tableId
+          ? {
+              ...t,
+              assignedWaiterId: normalizedId || undefined,
+              assignedWaiterName: optimisticName,
+            }
+          : t,
+      ),
+    );
+
+    if (this.testMock) return { success: true };
+
+    try {
+      const res = await firstValueFrom(
+        this.api.put<any>(`/tables/${tableId}/assign-waiter`, {
+          assigned_waiter_id: normalizedId,
+        }),
+      );
+      const data = res?.data || res;
+      if (data && typeof data === 'object') {
+        const confirmedId: string | undefined =
+          data.assigned_waiter_id ?? data.assignedWaiterId ?? normalizedId ?? undefined;
+        const confirmedName: string | undefined =
+          data.assigned_waiter_name ??
+          data.assignedWaiterName ??
+          this.resolveWaiterName(confirmedId);
+        this.tables.set(
+          this.tables().map((t) =>
+            t.id === tableId
+              ? {
+                  ...t,
+                  assignedWaiterId: confirmedId || undefined,
+                  assignedWaiterName: confirmedName,
+                }
+              : t,
+          ),
+        );
+      }
+      return { success: true };
+    } catch (err: any) {
+      this.tables.set(prevTables);
+      return { success: false, error: err?.error?.message || 'Failed to assign table waiter' };
+    }
+  }
+
+  async assignWaiterToOrder(
+    orderId: string,
+    waiterId: string | null,
+  ): Promise<{ success: boolean; error?: string }> {
+    const normalizedId = waiterId && waiterId.trim() ? waiterId.trim() : null;
+    const prevOrders = this.orders();
+    const optimisticName = this.resolveWaiterName(normalizedId);
+    this.orders.set(
+      prevOrders.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              assignedWaiterId: normalizedId || undefined,
+              assignedWaiterName: optimisticName,
+            }
+          : o,
+      ),
+    );
+
+    if (this.testMock) return { success: true };
+
+    try {
+      const res = await firstValueFrom(
+        this.api.put<any>(`/orders/${orderId}/assign-waiter`, {
+          assigned_waiter_id: normalizedId,
+        }),
+      );
+      const data = res?.data || res;
+      if (data && typeof data === 'object') {
+        const base = data.order && typeof data.order === 'object' ? data.order : data;
+        const confirmedId: string | undefined =
+          base.assigned_waiter_id ?? base.assignedWaiterId ?? normalizedId ?? undefined;
+        const confirmedName: string | undefined =
+          base.assigned_waiter_name ??
+          base.assignedWaiterName ??
+          this.resolveWaiterName(confirmedId);
+        this.orders.set(
+          this.orders().map((o) =>
+            o.id === orderId
+              ? {
+                  ...o,
+                  assignedWaiterId: confirmedId || undefined,
+                  assignedWaiterName: confirmedName,
+                }
+              : o,
+          ),
+        );
+      }
+      return { success: true };
+    } catch (err: any) {
+      this.orders.set(prevOrders);
+      return { success: false, error: err?.error?.message || 'Failed to assign order waiter' };
+    }
   }
 
   assignTableStaff(tableId: string, staffId: string | null): void {

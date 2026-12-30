@@ -83,6 +83,8 @@ export interface Order {
   paymentMethod?: PaymentMethod;
   notes?: string;
   serverStaffId?: string;
+  assignedWaiterId?: string;
+  assignedWaiterName?: string;
   createdAt: string;
   updatedAt: string;
   timeline: OrderTimelineEvent[];

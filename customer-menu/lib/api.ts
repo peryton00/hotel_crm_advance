@@ -353,3 +353,40 @@ export async function claimPointsCoupon(phone:string,requestId:string) {
  const response=await fetch(BASE+'/public/customer/points-reward',{method:'POST',headers:{'Content-Type':'application/json',...dinerHeaders(phone)},body:JSON.stringify({restaurant_id:RID,phone,request_id:requestId})});
  if (!response.ok) throw new Error('Points reward could not be issued. Check your balance and reward availability.');
 }
+
+export type ServiceRequestType = 'CALL_WAITER' | 'WATER' | 'CUTLERY' | 'BILL' | 'CUSTOM';
+
+export async function sendServiceRequest(
+  tableId: string,
+  body: {
+    request_type: ServiceRequestType;
+    note?: string;
+    seating_session_id?: string;
+  },
+) {
+  const res = await fetch(
+    `${BASE}/api/v1/public/tables/${encodeURIComponent(tableId)}/service-request`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        request_type: body.request_type,
+        ...(body.note?.trim() ? { note: body.note.trim() } : {}),
+        ...(body.seating_session_id ? { seating_session_id: body.seating_session_id } : {}),
+      }),
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    const msg =
+      typeof err?.error === 'object' && err.error?.message
+        ? err.error.message
+        : typeof err?.error === 'string'
+        ? err.error
+        : typeof err?.message === 'string'
+        ? err.message
+        : 'Could not notify your waiter. Please try again.';
+    throw { status: res.status, message: String(msg) };
+  }
+  return res.json();
+}

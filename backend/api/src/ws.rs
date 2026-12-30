@@ -161,6 +161,65 @@ pub fn broadcast_menu_availability(item_id: Uuid, is_available: bool) {
     }
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ServiceRequestBroadcast {
+    pub event: &'static str,
+    pub service_request: serde_json::Value,
+}
+
+pub fn broadcast_service_request_created(service_request: &impl serde::Serialize) {
+    if let Ok(val) = serde_json::to_value(service_request) {
+        let payload = ServiceRequestBroadcast {
+            event: "SERVICE_REQUEST_CREATED",
+            service_request: val,
+        };
+        if let Ok(json) = serde_json::to_string(&payload) {
+            broadcast_str(&json);
+        }
+    }
+}
+
+pub fn broadcast_service_request_updated(service_request: &impl serde::Serialize) {
+    if let Ok(val) = serde_json::to_value(service_request) {
+        let payload = ServiceRequestBroadcast {
+            event: "SERVICE_REQUEST_UPDATED",
+            service_request: val,
+        };
+        if let Ok(json) = serde_json::to_string(&payload) {
+            broadcast_str(&json);
+        }
+    }
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct TableWaiterAssignedBroadcast {
+    pub event: &'static str,
+    pub table_id: Uuid,
+    pub table_number: String,
+    pub seating_session_id: Option<String>,
+    pub assigned_waiter_id: Option<Uuid>,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
+}
+
+pub fn broadcast_table_waiter_assigned(
+    table_id: Uuid,
+    table_number: &str,
+    seating_session_id: Option<&str>,
+    assigned_waiter_id: Option<Uuid>,
+) {
+    let payload = TableWaiterAssignedBroadcast {
+        event: "TABLE_WAITER_ASSIGNED",
+        table_id,
+        table_number: table_number.to_string(),
+        seating_session_id: seating_session_id.map(str::to_string),
+        assigned_waiter_id,
+        updated_at: chrono::Utc::now(),
+    };
+    if let Ok(json) = serde_json::to_string(&payload) {
+        broadcast_str(&json);
+    }
+}
+
 fn broadcast_str(order_json: &str) {
     let payload: Arc<str> = Arc::from(order_json);
     let mut list = clients().lock().unwrap();

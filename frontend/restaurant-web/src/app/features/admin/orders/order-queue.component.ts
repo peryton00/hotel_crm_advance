@@ -472,6 +472,35 @@ export type { OrderSessionGroup } from '../../../core/models/order-session';
                   </div>
 
                   <div class="server-inline-picker" [class.server-bar-locked]="session.isAllPaid">
+                    @if (canManageWaiters()) {
+                      <div class="waiter-select-pill" title="Assigned Waiter">
+                        <i class="ph ph-user-circle-check"></i>
+                        <select
+                          class="server-select-clean"
+                          [class.is-unassigned]="!session.assignedWaiterId"
+                          [ngModel]="session.assignedWaiterId || ''"
+                          (ngModelChange)="onAssignOrderWaiter(session.primaryOrder, $event)"
+                          (click)="$event.stopPropagation()"
+                          aria-label="Assign waiter to order"
+                        >
+                          <option value="">Waiter...</option>
+                          @for (w of waiterStaffMembers(); track w.id) {
+                            <option [value]="w.id">{{ w.name }} ({{ w.role }})</option>
+                          }
+                        </select>
+                        <i class="ph ph-caret-down pill-caret"></i>
+                      </div>
+                    } @else if (session.assignedWaiterId) {
+                      <span class="waiter-badge-pill" title="Assigned Waiter">
+                        <i class="ph ph-user-circle-check"></i>
+                        <span>{{
+                          getAssignedWaiterName(
+                            session.assignedWaiterId,
+                            session.assignedWaiterName
+                          )
+                        }}</span>
+                      </span>
+                    }
                     @if (session.isAllPaid) {
                       <div class="server-completed-pill" title="Serving Staff">
                         <i class="ph ph-lock-key"></i>
@@ -5002,6 +5031,23 @@ export type { OrderSessionGroup } from '../../../core/models/order-session';
 
         .server-inline-picker {
           flex-shrink: 0;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+
+          .waiter-select-pill,
+          .waiter-badge-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: #1d4ed8;
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.22);
+            border-radius: 999px;
+            padding: 2px 6px 2px 8px;
+          }
 
           .server-select-pill,
           .server-completed-pill {
@@ -8702,6 +8748,14 @@ export class OrderQueueComponent {
   private toastService = inject(ToastService);
   readonly authService = inject(AdminAuthService);
   private adminAuth = this.authService;
+  readonly canManageWaiters = computed(() => this.authService.isManager());
+  readonly waiterStaffMembers = computed(() =>
+    this.staffMembers().filter(
+      (s) =>
+        s.status === 'ACTIVE' &&
+        ['WAITER', 'CAPTAIN', 'STAFF'].includes((s.role || '').toUpperCase()),
+    ),
+  );
   private router = inject(Router);
   readonly whatsAppBridge = inject(WhatsAppBridgeService);
 
@@ -9644,6 +9698,30 @@ export class OrderQueueComponent {
       }
     }
     this.toastService.success(`Server assigned for Table ${ord.tableNumber || ord.orderNumber}`);
+  }
+
+  getAssignedWaiterName(waiterId: string | undefined, fallbackName?: string): string {
+    if (fallbackName) return fallbackName;
+    if (!waiterId) return '';
+    return this.staffMembers().find((s) => s.id === waiterId)?.name || 'Assigned';
+  }
+
+  async onAssignOrderWaiter(ord: Order, waiterIdStr: string): Promise<void> {
+    const waiterId = waiterIdStr && waiterIdStr.trim().length > 0 ? waiterIdStr.trim() : null;
+    const sessionOrders = this.getSessionOrders(ord);
+    for (const s of sessionOrders) {
+      const result = await this.dataService.assignWaiterToOrder(s.id, waiterId);
+      if (!result.success) {
+        this.toastService.error(result.error || 'Waiter assignment failed.');
+        return;
+      }
+    }
+    const name = waiterId ? this.getAssignedWaiterName(waiterId) : 'Unassigned';
+    this.toastService.success(
+      waiterId
+        ? `Waiter ${name} assigned to Table ${ord.tableNumber || ord.orderNumber}`
+        : `Waiter unassigned from Table ${ord.tableNumber || ord.orderNumber}`,
+    );
   }
 
   // --- Settle Bill Modal Actions ---

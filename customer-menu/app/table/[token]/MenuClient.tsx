@@ -8,6 +8,7 @@ import { getTable, subscribeRestaurantStatus } from "@/lib/api";
 import { dynaura } from "dynaura";
 import type { MenuCategory, MenuItem, TableInfo } from "@/lib/types";
 import { CustomerAccountDrawer, AccountButton } from "@/components/CustomerAccountDrawer";
+import { WaiterServiceSheet } from "@/components/WaiterServiceSheet";
 import {
   MagnifyingGlass,
   X,
@@ -650,7 +651,18 @@ export default function MenuClient({
       </main>
       )}
 
-      {/* 4. Floating Browse Menu Button */}
+      {/* 4. Floating Call Waiter / Service Pill & Sheet */}
+      {table?.id && (
+        <WaiterServiceSheet
+          tableId={table.id}
+          tableNumber={table.table_number}
+          seatingSessionId={seatingSessionId}
+          hasCartBar={count > 0}
+          hidden={accountOpen || isMenuDrawerOpen}
+        />
+      )}
+
+      {/* 5. Floating Browse Menu Button */}
       {!accountOpen && !isMenuDrawerOpen && (
         <div
           className={`fixed right-4 z-20 animate-slide-up-spring ${

@@ -553,6 +553,37 @@ import { ThermalReceiptModalComponent } from '../../../shared/components/thermal
                     </div>
                   }
                 </div>
+                <div class="info-row">
+                  <span class="info-label"
+                    ><i class="ph ph-user-circle-check"></i> Assigned Waiter</span
+                  >
+                  @if (canManageWaiters()) {
+                    <div class="server-select-wrap" style="gap: 6px;">
+                      @if (ord.assignedWaiterId) {
+                        <span class="waiter-badge-pill">{{ getAssignedWaiterName(ord) }}</span>
+                      }
+                      <select
+                        class="server-select-control"
+                        [ngModel]="ord.assignedWaiterId || ''"
+                        (ngModelChange)="onAssignOrderWaiter($event)"
+                        title="Assign waiter to this order"
+                      >
+                        <option value="">Unassigned</option>
+                        @for (w of waiterStaffMembers(); track w.id) {
+                          <option [value]="w.id">{{ w.name }} ({{ w.role }})</option>
+                        }
+                      </select>
+                    </div>
+                  } @else {
+                    <span class="info-val">
+                      @if (ord.assignedWaiterId) {
+                        <span class="waiter-badge-pill">{{ getAssignedWaiterName(ord) }}</span>
+                      } @else {
+                        Unassigned
+                      }
+                    </span>
+                  }
+                </div>
               </div>
             </div>
 
@@ -1659,6 +1690,19 @@ import { ThermalReceiptModalComponent } from '../../../shared/components/thermal
         cursor: pointer;
       }
 
+      .waiter-badge-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #1d4ed8;
+        background: rgba(59, 130, 246, 0.1);
+        border: 1px solid rgba(59, 130, 246, 0.2);
+      }
+
       .timeline-stream {
         display: flex;
         flex-direction: column;
@@ -2614,6 +2658,14 @@ export class OrderDetailComponent implements OnInit {
   private mock = this.dataService;
   private toastService = inject(ToastService);
   private adminAuth = inject(AdminAuthService);
+  readonly canManageWaiters = computed(() => this.adminAuth.isManager());
+  readonly waiterStaffMembers = computed(() =>
+    this.staffMembers().filter(
+      (s) =>
+        s.status === 'ACTIVE' &&
+        ['WAITER', 'CAPTAIN', 'STAFF'].includes((s.role || '').toUpperCase()),
+    ),
+  );
   private thermalPrinter = inject(ThermalPrinterService);
 
   readonly isLoading = computed(
@@ -2982,6 +3034,27 @@ export class OrderDetailComponent implements OnInit {
       this.toastService.success('Order server assigned');
     } else {
       this.toastService.error(res.error || 'Could not assign server');
+    }
+  }
+
+  getAssignedWaiterName(ord: Order): string {
+    if (ord.assignedWaiterName) return ord.assignedWaiterName;
+    if (!ord.assignedWaiterId) return '';
+    return this.staffMembers().find((s) => s.id === ord.assignedWaiterId)?.name || 'Assigned';
+  }
+
+  async onAssignOrderWaiter(waiterIdStr: string): Promise<void> {
+    const ord = this.order();
+    if (!ord) return;
+    const waiterId = waiterIdStr && waiterIdStr.trim().length > 0 ? waiterIdStr.trim() : null;
+    const res = await this.dataService.assignWaiterToOrder(ord.id, waiterId);
+    if (res.success) {
+      const name = waiterId
+        ? this.staffMembers().find((s) => s.id === waiterId)?.name || 'Waiter'
+        : 'Unassigned';
+      this.toastService.success(waiterId ? `Waiter assigned: ${name}` : 'Waiter unassigned');
+    } else {
+      this.toastService.error(res.error || 'Could not assign waiter');
     }
   }
 

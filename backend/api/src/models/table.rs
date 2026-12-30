@@ -48,6 +48,8 @@ pub struct RestaurantTable {
     pub active_order_id: Option<Uuid>,
     pub assigned_staff_id: Option<Uuid>,
     #[sqlx(default)]
+    pub assigned_waiter_id: Option<Uuid>,
+    #[sqlx(default)]
     pub ordering_enabled: bool,
     #[sqlx(default)]
     pub current_seating_session_id: Option<Uuid>,
