@@ -276,7 +276,8 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
         min-height: 100dvh;
         box-sizing: border-box;
         padding: 1.25rem 1.5rem 2rem;
-        background: var(--color-bg);
+        background: var(--color-background);
+        color: var(--color-text-primary);
       }
 
       .kds-header {
@@ -357,7 +358,7 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
       .kds-tab-count {
         padding: 0.05rem 0.4rem;
         border-radius: 999px;
-        background: var(--color-bg);
+        background: var(--color-background);
         color: var(--color-text-primary);
         font-size: 0.72rem;
         font-weight: 700;
@@ -382,7 +383,7 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
           transform 100ms ease;
 
         &:hover {
-          background: var(--color-bg);
+          background: var(--color-surface-hover, var(--color-background));
         }
 
         &:active {
@@ -539,7 +540,7 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
           color 140ms ease;
 
         &:hover:not(:disabled) {
-          background: var(--color-bg);
+          background: var(--color-surface-hover, var(--color-background));
           color: var(--color-text-primary);
         }
       }
@@ -969,7 +970,7 @@ export class KdsBoardComponent {
       .orders()
       .filter((o) => this.kitchenStatuses.has(o.status) && o.paymentStatus !== 'PAID')
       .slice()
-      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()),
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
   );
 
   readonly filteredOrders = computed(() => {

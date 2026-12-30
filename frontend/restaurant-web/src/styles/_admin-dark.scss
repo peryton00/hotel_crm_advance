@@ -3,7 +3,10 @@
 // =============================================================================
 
 .admin-shell[data-theme='dark'],
-.admin-shell.theme-dark {
+.admin-shell.theme-dark,
+.kds-page.theme-dark,
+.kds-login-shell.theme-dark,
+html.theme-dark {
   // Deep obsidian atmosphere for Admin CRM
   --color-background: #090a0d;
   --color-surface: #121418;

@@ -100,7 +100,8 @@ import { ToastService } from '../../../core/services/toast.service';
         align-items: center;
         justify-content: center;
         padding: 1.5rem;
-        background: var(--color-bg);
+        background: var(--color-background);
+        color: var(--color-text-primary);
       }
 
       .kds-login-theme-btn {
@@ -211,7 +212,7 @@ import { ToastService } from '../../../core/services/toast.service';
           padding: 0.72rem 0.85rem;
           border-radius: 0.75rem;
           border: 1px solid var(--color-border);
-          background: var(--color-bg);
+          background: var(--color-background);
           color: var(--color-text-primary);
           font-size: 0.9rem;
           outline: none;
