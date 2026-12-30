@@ -256,11 +256,20 @@ const server = http.createServer(async (req, res) => {
         }
 
         // Format phone number to WhatsApp JID: 919876543210 -> 919876543210@s.whatsapp.net
-        let cleanDigits = phone.replace(/\D/g, '');
+        let cleanDigits = String(phone).replace(/\D/g, '');
         if (cleanDigits.length === 10) {
           cleanDigits = '91' + cleanDigits; // Default India prefix if 10 digits
         }
         const jid = `${cleanDigits}@s.whatsapp.net`;
+
+        if (typeof sock.onWhatsApp === 'function') {
+          const [exists] = await sock.onWhatsApp(cleanDigits).catch(() => [null]);
+          if (exists && exists.exists === false) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: `Number +${cleanDigits} is not registered on WhatsApp.` }));
+            return;
+          }
+        }
 
         const sent = await sock.sendMessage(jid, { text: message });
 
@@ -273,8 +282,15 @@ const server = http.createServer(async (req, res) => {
           })
         );
       } catch (err) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: false, error: err?.message || 'Send failed' }));
+        const msg = err?.message || 'Send failed';
+        console.error('[WhatsApp Bridge] /send error:', err);
+        const isConnErr = /connection closed|timed out|stream errored|428/i.test(msg);
+        if (isConnErr) {
+          connectionStatus = 'DISCONNECTED';
+          scheduleReconnect();
+        }
+        res.writeHead(isConnErr ? 503 : 500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: msg }));
       }
     });
     return;
