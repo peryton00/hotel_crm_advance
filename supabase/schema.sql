@@ -1499,4 +1499,53 @@ CREATE INDEX feedback_device_cursor ON public.customer_feedback(restaurant_id,cr
 
 INSERT INTO public._sqlx_migrations (version, description, success, checksum, execution_time) VALUES (9, 'reward delivery', true, decode('527fcc8923338d02f6a68498a69f11a66a498f2e3f88017abb1e45c167f5a2332c005d1b933ae4da9b11401f8ee8b476', 'hex'), 0);
 
+-- 010_waiter_requests_and_push.sql
+
+-- Phase 1: Dedicated Waiter App, Service Requests & Push Tokens
+
+ALTER TABLE public.tables
+    ADD COLUMN IF NOT EXISTS assigned_waiter_id UUID REFERENCES public.staff_members(id) ON DELETE SET NULL;
+
+ALTER TABLE public.orders
+    ADD COLUMN IF NOT EXISTS assigned_waiter_id UUID REFERENCES public.staff_members(id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS public.service_requests (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    restaurant_id UUID NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+    table_id UUID NOT NULL REFERENCES public.tables(id) ON DELETE CASCADE,
+    seating_session_id VARCHAR(100),
+    assigned_waiter_id UUID REFERENCES public.staff_members(id) ON DELETE SET NULL,
+    request_type VARCHAR(30) NOT NULL CHECK (request_type IN ('CALL_WAITER','WATER','CUTLERY','BILL','CUSTOM','ORDER_READY')),
+    note TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','ACKNOWLEDGED','DONE')),
+    acknowledged_by UUID REFERENCES public.staff_members(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.service_requests ENABLE ROW LEVEL SECURITY;
+
+CREATE INDEX IF NOT EXISTS idx_service_requests_restaurant_status
+    ON public.service_requests(restaurant_id, status, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_service_requests_table_created
+    ON public.service_requests(table_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.staff_push_tokens (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    restaurant_id UUID NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+    staff_id UUID NOT NULL REFERENCES public.staff_members(id) ON DELETE CASCADE,
+    push_token TEXT NOT NULL,
+    platform VARCHAR(30) NOT NULL DEFAULT 'expo',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_staff_push_token UNIQUE (restaurant_id, staff_id, push_token)
+);
+
+ALTER TABLE public.staff_push_tokens ENABLE ROW LEVEL SECURITY;
+
+CREATE INDEX IF NOT EXISTS idx_staff_push_tokens_staff
+    ON public.staff_push_tokens(restaurant_id, staff_id);
+
+INSERT INTO public._sqlx_migrations (version, description, success, checksum, execution_time) VALUES (10, 'waiter requests and push', true, decode('77dfd90a911b37d84781089faec9736f70ea36d40394d565d5589c96e2c4db02399967b45e6a75f33d209238650989f1', 'hex'), 0);
+
 COMMIT;
