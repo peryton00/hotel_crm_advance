@@ -144,6 +144,7 @@ function buildWavDataUri(notes: { freq: number; ms: number }[]): string {
 export class SoundService {
   readonly presets = SOUND_PRESETS;
   readonly isMuted = signal<boolean>(this.loadMutedPreference());
+  readonly autoplayBlocked = signal<boolean>(false);
   readonly selectedSoundId = signal<string>(this.loadSelectedSoundId());
   readonly volume = signal<number>(this.loadVolume());
   readonly customSoundName = signal<string>(this.loadCustomName());
@@ -296,9 +297,25 @@ export class SoundService {
         this.audioEl.currentTime = 0;
         const playPromise = this.audioEl.play();
         if (playPromise !== undefined) {
-          playPromise.catch(() => {
-            // Safe ignore if browser blocks autoplay before first user interaction
-          });
+          playPromise
+            .then(() => {
+              this.autoplayBlocked.set(false);
+            })
+            .catch((err) => {
+              if (err?.name === 'NotAllowedError') {
+                this.autoplayBlocked.set(true);
+                return;
+              }
+              // Fallback to embedded WAV chime if external MP3 fails to load
+              if (this.activeSrc !== CHIME_WAV_BASE64) {
+                try {
+                  this.audioEl = new Audio(CHIME_WAV_BASE64);
+                  this.audioEl.volume = this.volume();
+                  this.activeSrc = CHIME_WAV_BASE64;
+                  this.audioEl.play().catch(() => {});
+                } catch {}
+              }
+            });
         }
       }
     } catch {

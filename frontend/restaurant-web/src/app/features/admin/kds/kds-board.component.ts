@@ -78,6 +78,13 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
         </div>
       }
 
+      @if ((!audioUnlocked() || soundService.autoplayBlocked()) && !soundService.isMuted()) {
+        <button type="button" class="kds-audio-unlock-banner" (click)="unlockKitchenAudio()">
+          <i class="ph ph-bell-ringing"></i>
+          <span>Tap here to enable kitchen order sound alerts in this browser</span>
+        </button>
+      }
+
       @if (filteredOrders().length === 0) {
         <div class="kds-empty">
           <i class="ph ph-cooking-pot"></i>
@@ -322,6 +329,27 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
         color: var(--color-crimson);
         font-size: 0.85rem;
         font-weight: 700;
+      }
+
+      .kds-audio-unlock-banner {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.55rem;
+        width: 100%;
+        padding: 0.7rem 1rem;
+        border-radius: 0.7rem;
+        border: 1px solid rgba(212, 175, 55, 0.5);
+        background: rgba(212, 175, 55, 0.16);
+        color: var(--color-text-primary);
+        font-size: 0.86rem;
+        font-weight: 700;
+        cursor: pointer;
+
+        i {
+          color: #b45309;
+          font-size: 1.1rem;
+        }
       }
 
       .kds-empty {
@@ -734,7 +762,14 @@ export class KdsBoardComponent {
     this.destroyRef.onDestroy(() => clearInterval(timer));
 
     if (typeof window !== 'undefined') {
-      const markUnlocked = () => this.audioUnlocked.set(true);
+      const markUnlocked = () => {
+        if (!this.audioUnlocked() || this.soundService.autoplayBlocked()) {
+          this.audioUnlocked.set(true);
+          if (this.soundService.autoplayBlocked() && !this.soundService.isMuted()) {
+            this.soundService.playPreview();
+          }
+        }
+      };
       window.addEventListener('pointerdown', markUnlocked, { once: true });
       window.addEventListener('keydown', markUnlocked, { once: true });
       this.destroyRef.onDestroy(() => {
