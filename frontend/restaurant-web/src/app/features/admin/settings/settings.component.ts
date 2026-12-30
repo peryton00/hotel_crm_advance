@@ -8733,7 +8733,7 @@ export class SettingsComponent implements OnInit {
     liveBackend: {
       online: false,
       statusText: 'Connecting...',
-      url: 'https://hotel-crm-api-vpxu.onrender.com',
+      url: 'https://hotel-crm-advance.onrender.com',
       details: 'Checking cloud microservice availability...',
       latencyMs: 0,
     },

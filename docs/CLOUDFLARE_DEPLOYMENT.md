@@ -28,7 +28,7 @@ Before deploying, set these under Settings → Build → Build variables and sec
 | Key | Value |
 |---|---|
 | NODE_VERSION | 24.14.0 |
-| NEXT_PUBLIC_API_URL | https://hotel-crm-api-vpxu.onrender.com |
+| NEXT_PUBLIC_API_URL | https://hotel-crm-advance.onrender.com |
 | NEXT_PUBLIC_RESTAURANT_ID | 00000000-0000-0000-0000-000000000001, if this is the production restaurant ID |
 | NEXT_PUBLIC_SUPABASE_URL | Your existing Supabase project URL |
 | NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY | Your existing Supabase publishable key |

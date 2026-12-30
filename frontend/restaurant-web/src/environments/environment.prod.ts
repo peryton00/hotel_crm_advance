@@ -6,5 +6,5 @@ export const environment = {
   useMockRepositories: false,
   isDesktop: false,
   customerMenuUrl: '',
-  wsOrdersUrl: 'wss://hotel-crm-api-vpxu.onrender.com/ws/orders',
+  wsOrdersUrl: 'wss://hotel-crm-advance.onrender.com/ws/orders',
 };
