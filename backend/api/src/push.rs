@@ -65,7 +65,11 @@ pub fn normalize_customer_request_type(raw: &str) -> Result<&'static str, AppErr
     }
 }
 
-pub fn service_request_notification_copy(request_type: &str, table_number: &str, note: Option<&str>) -> (String, String) {
+pub fn service_request_notification_copy(
+    request_type: &str,
+    table_number: &str,
+    note: Option<&str>,
+) -> (String, String) {
     let title = match request_type {
         "ORDER_READY" => format!("Order Ready • Table {table_number}"),
         "BILL" => format!("Bill Requested • Table {table_number}"),
@@ -76,7 +80,9 @@ pub fn service_request_notification_copy(request_type: &str, table_number: &str,
     };
     let body = match note.map(str::trim).filter(|s| !s.is_empty()) {
         Some(n) => n.to_string(),
-        None if request_type == "ORDER_READY" => format!("Kitchen marked order ready for Table {table_number}"),
+        None if request_type == "ORDER_READY" => {
+            format!("Kitchen marked order ready for Table {table_number}")
+        }
         None => format!("Table {table_number} needs assistance"),
     };
     (title, body)

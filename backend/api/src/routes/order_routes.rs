@@ -176,7 +176,10 @@ pub async fn assign_order_waiter(
     Path(order_id): Path<Uuid>,
     Json(req): Json<crate::push::AssignWaiterRequest>,
 ) -> Result<impl IntoResponse, AppError> {
-    if !matches!(tenant.staff_role.to_uppercase().as_str(), "ADMIN" | "MANAGER") {
+    if !matches!(
+        tenant.staff_role.to_uppercase().as_str(),
+        "ADMIN" | "MANAGER"
+    ) {
         return Err(AppError::Forbidden("Admin or Manager role required".into()));
     }
     let valid_waiter_id = match req.assigned_waiter_id {

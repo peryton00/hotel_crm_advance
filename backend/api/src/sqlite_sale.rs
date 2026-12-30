@@ -4081,7 +4081,14 @@ mod sale_tests {
         let (app, admin_token, waiter_token, waiter_id, t1_id, t2_id) = setup_waiter_env().await;
 
         // Cannot claim AVAILABLE table with no active seating session
-        let (st, _) = call(&app, "POST", &format!("tables/{t1_id}/claim"), json!({}), &waiter_token).await;
+        let (st, _) = call(
+            &app,
+            "POST",
+            &format!("tables/{t1_id}/claim"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
         assert_eq!(st, 400);
 
         // Seat both tables via dine-in orders
@@ -4098,16 +4105,37 @@ mod sale_tests {
         }
 
         // Same waiter claims both tables
-        let (st, c1) = call(&app, "POST", &format!("tables/{t1_id}/claim"), json!({}), &waiter_token).await;
+        let (st, c1) = call(
+            &app,
+            "POST",
+            &format!("tables/{t1_id}/claim"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
         assert_eq!(st, 200, "{c1}");
         assert_eq!(c1["data"]["assigned_waiter_id"], waiter_id);
 
-        let (st, c2) = call(&app, "POST", &format!("tables/{t2_id}/claim"), json!({}), &waiter_token).await;
+        let (st, c2) = call(
+            &app,
+            "POST",
+            &format!("tables/{t2_id}/claim"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
         assert_eq!(st, 200, "{c2}");
         assert_eq!(c2["data"]["assigned_waiter_id"], waiter_id);
 
         // Release first table
-        let (st, r1) = call(&app, "POST", &format!("tables/{t1_id}/release"), json!({}), &waiter_token).await;
+        let (st, r1) = call(
+            &app,
+            "POST",
+            &format!("tables/{t1_id}/release"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
         assert_eq!(st, 200, "{r1}");
         assert!(r1["data"]["assigned_waiter_id"].is_null());
     }
@@ -4142,16 +4170,37 @@ mod sale_tests {
         assert_eq!(st, 429, "{req2}");
 
         // Waiter lists and acknowledges, then marks done
-        let (st, list) = call(&app, "GET", "service-requests?status=PENDING", Value::Null, &waiter_token).await;
+        let (st, list) = call(
+            &app,
+            "GET",
+            "service-requests?status=PENDING",
+            Value::Null,
+            &waiter_token,
+        )
+        .await;
         assert_eq!(st, 200, "{list}");
         assert_eq!(list["data"].as_array().unwrap().len(), 1);
 
-        let (st, ack) = call(&app, "POST", &format!("service-requests/{req_id}/ack"), json!({}), &waiter_token).await;
+        let (st, ack) = call(
+            &app,
+            "POST",
+            &format!("service-requests/{req_id}/ack"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
         assert_eq!(st, 200, "{ack}");
         assert_eq!(ack["data"]["status"], "ACKNOWLEDGED");
         assert_eq!(ack["data"]["acknowledged_by"], waiter_id);
 
-        let (st, done) = call(&app, "POST", &format!("service-requests/{req_id}/done"), json!({}), &waiter_token).await;
+        let (st, done) = call(
+            &app,
+            "POST",
+            &format!("service-requests/{req_id}/done"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
         assert_eq!(st, 200, "{done}");
         assert_eq!(done["data"]["status"], "DONE");
     }

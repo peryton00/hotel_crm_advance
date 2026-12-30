@@ -144,9 +144,7 @@ async fn server(
 
 fn require_manager_role(role: &str) -> Result<(), AppError> {
     if !matches!(role.to_uppercase().as_str(), "ADMIN" | "MANAGER") {
-        return Err(AppError::Forbidden(
-            "Admin or Manager role required".into(),
-        ));
+        return Err(AppError::Forbidden("Admin or Manager role required".into()));
     }
     Ok(())
 }
@@ -242,8 +240,15 @@ async fn claim_table(
         return Err(bad("Table has no active seating session to claim"));
     }
     if let Some(ref held_by) = current_waiter {
-        if held_by != &staff_id && !matches!(role.to_uppercase().as_str(), "ADMIN" | "MANAGER" | "CAPTAIN") {
-            return Err(AppError::Conflict("Table is already claimed by another waiter".into()));
+        if held_by != &staff_id
+            && !matches!(
+                role.to_uppercase().as_str(),
+                "ADMIN" | "MANAGER" | "CAPTAIN"
+            )
+        {
+            return Err(AppError::Conflict(
+                "Table is already claimed by another waiter".into(),
+            ));
         }
     }
     let row = sqlx::query(
@@ -296,8 +301,15 @@ async fn release_table(
     let (session_id, current_waiter, table_number) =
         existing.ok_or_else(|| AppError::NotFound("Table not found".into()))?;
     if let Some(ref held_by) = current_waiter {
-        if held_by != &staff_id && !matches!(role.to_uppercase().as_str(), "ADMIN" | "MANAGER" | "CAPTAIN") {
-            return Err(AppError::Forbidden("Only the assigned waiter or a manager can release this table".into()));
+        if held_by != &staff_id
+            && !matches!(
+                role.to_uppercase().as_str(),
+                "ADMIN" | "MANAGER" | "CAPTAIN"
+            )
+        {
+            return Err(AppError::Forbidden(
+                "Only the assigned waiter or a manager can release this table".into(),
+            ));
         }
     }
     let row = sqlx::query(
@@ -321,12 +333,7 @@ async fn release_table(
     tx.commit().await?;
     let val = record(row)?;
     if let Ok(tid) = Uuid::parse_str(&id) {
-        crate::ws::broadcast_table_waiter_assigned(
-            tid,
-            &table_number,
-            session_id.as_deref(),
-            None,
-        );
+        crate::ws::broadcast_table_waiter_assigned(tid, &table_number, session_id.as_deref(), None);
     }
     ok(val)
 }
@@ -462,7 +469,8 @@ async fn public_service_request(
     if let Some(ref wid) = waiter_id {
         let tokens = fetch_staff_push_tokens_sqlite(&s.pool, &rid, wid).await;
         if !tokens.is_empty() {
-            let (title, body) = service_request_notification_copy(request_type, &table_number, note);
+            let (title, body) =
+                service_request_notification_copy(request_type, &table_number, note);
             dispatch_expo_push(
                 tokens,
                 title,
@@ -511,7 +519,11 @@ async fn list_service_requests(
     sql.push_str(" ORDER BY sr.created_at DESC LIMIT 100");
 
     let rows = if mine_only {
-        sqlx::query(&sql).bind(&rid).bind(&staff_id).fetch_all(&s.pool).await?
+        sqlx::query(&sql)
+            .bind(&rid)
+            .bind(&staff_id)
+            .fetch_all(&s.pool)
+            .await?
     } else {
         sqlx::query(&sql).bind(&rid).fetch_all(&s.pool).await?
     };
@@ -650,7 +662,10 @@ pub(crate) async fn create_order_ready_alert_sqlite(
         return;
     };
     let id = Uuid::new_v4().to_string();
-    let note = format!("Order {} is ready for pickup", order["order_number"].as_str().unwrap_or(order_id));
+    let note = format!(
+        "Order {} is ready for pickup",
+        order["order_number"].as_str().unwrap_or(order_id)
+    );
     let Ok(row) = sqlx::query(
         "INSERT INTO service_requests(id, restaurant_id, table_id, seating_session_id, assigned_waiter_id, request_type, note, status) VALUES(?1,?2,?3,?4,?5,'ORDER_READY',?6,'PENDING') RETURNING *",
     )
@@ -676,7 +691,8 @@ pub(crate) async fn create_order_ready_alert_sqlite(
     }
     let tokens = fetch_staff_push_tokens_sqlite(pool, rid, &wid).await;
     if !tokens.is_empty() {
-        let (title, body) = service_request_notification_copy("ORDER_READY", &table_number, Some(&note));
+        let (title, body) =
+            service_request_notification_copy("ORDER_READY", &table_number, Some(&note));
         dispatch_expo_push(
             tokens,
             title,

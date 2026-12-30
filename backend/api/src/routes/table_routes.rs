@@ -178,7 +178,10 @@ pub async fn assign_table_waiter(
     Path(table_id): Path<Uuid>,
     Json(req): Json<AssignWaiterRequest>,
 ) -> Result<impl IntoResponse, AppError> {
-    if !matches!(tenant.staff_role.to_uppercase().as_str(), "ADMIN" | "MANAGER") {
+    if !matches!(
+        tenant.staff_role.to_uppercase().as_str(),
+        "ADMIN" | "MANAGER"
+    ) {
         return Err(AppError::Forbidden("Admin or Manager role required".into()));
     }
     let valid_waiter_id = match req.assigned_waiter_id {
@@ -561,7 +564,9 @@ pub async fn ack_service_request(
     .bind(staff_id)
     .fetch_optional(&pool)
     .await?
-    .ok_or_else(|| AppError::BadRequest("Service request not found or already acknowledged".into()))?;
+    .ok_or_else(|| {
+        AppError::BadRequest("Service request not found or already acknowledged".into())
+    })?;
 
     crate::ws::broadcast_service_request_updated(&updated);
     Ok(Json(ApiResponse::success(updated)))
