@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { RestaurantDataService } from '../../../data-access/services/restaurant-data.service';
@@ -89,6 +89,7 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
           @for (order of filteredOrders(); track order.id) {
             <article
               class="kot-card"
+              [class.kot-new]="isNewArrival(order)"
               [class.kot-urgent]="elapsedMinutes(order.createdAt) >= 20"
               [class.kot-warn]="
                 elapsedMinutes(order.createdAt) >= 10 && elapsedMinutes(order.createdAt) < 20
@@ -122,10 +123,14 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
                 <div class="kot-header-meta">
                   <span
                     class="kot-status-pill"
+                    [class.status-new]="isNewArrival(order)"
                     [class.status-started]="order.status === 'PREPARING'"
                     [class.status-ready]="order.status === 'READY'"
                   >
-                    {{ statusLabel(order.status) }}
+                    @if (isNewArrival(order)) {
+                      <span class="kot-new-dot" aria-hidden="true"></span>
+                    }
+                    {{ isNewArrival(order) ? 'New Order' : statusLabel(order.status) }}
                   </span>
                   <span class="kot-item-count">
                     {{ totalItemCount(order) }}
@@ -381,6 +386,26 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
         &.kot-ready {
           border-top-color: #16a34a;
         }
+
+        &.kot-new {
+          border-color: rgba(194, 24, 7, 0.45);
+          border-top-color: var(--color-crimson);
+          box-shadow:
+            0 0 0 3px rgba(194, 24, 7, 0.12),
+            0 8px 20px rgba(194, 24, 7, 0.1);
+          animation: kotArrive 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+      }
+
+      @keyframes kotArrive {
+        from {
+          opacity: 0;
+          transform: translateY(8px) scale(0.985);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
       }
 
       .kot-header {
@@ -433,6 +458,7 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
       .kot-status-pill {
         display: inline-flex;
         align-items: center;
+        gap: 0.35rem;
         padding: 0.16rem 0.5rem;
         border-radius: 999px;
         background: var(--color-bg);
@@ -442,6 +468,11 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
         text-transform: uppercase;
         letter-spacing: 0.04em;
 
+        &.status-new {
+          background: rgba(194, 24, 7, 0.12);
+          color: var(--color-crimson);
+        }
+
         &.status-started {
           background: rgba(212, 175, 55, 0.18);
           color: #92400e;
@@ -450,6 +481,27 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
         &.status-ready {
           background: rgba(22, 163, 74, 0.14);
           color: #15803d;
+        }
+      }
+
+      .kot-new-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: var(--color-crimson);
+        box-shadow: 0 0 0 0 rgba(194, 24, 7, 0.55);
+        animation: kotPulse 1.6s ease-out infinite;
+      }
+
+      @keyframes kotPulse {
+        0% {
+          box-shadow: 0 0 0 0 rgba(194, 24, 7, 0.55);
+        }
+        70% {
+          box-shadow: 0 0 0 6px rgba(194, 24, 7, 0);
+        }
+        100% {
+          box-shadow: 0 0 0 0 rgba(194, 24, 7, 0);
         }
       }
 
@@ -618,6 +670,11 @@ type KdsFilter = 'ALL' | 'STARTED' | 'READY';
         .kot-card,
         .kot-bump-btn {
           transition: none;
+          animation: none;
+        }
+
+        .kot-new-dot {
+          animation: none;
         }
       }
     `,
@@ -637,6 +694,9 @@ export class KdsBoardComponent {
     typeof window !== 'undefined' && window.location.search.includes('kiosk=1'),
   );
   private readonly nowTick = signal<number>(Date.now());
+  private readonly knownOrderIds = new Set<string>();
+  private initializedOrders = false;
+  readonly newlyArrivedIds = signal<Set<string>>(new Set());
 
   readonly filterTabs: { key: KdsFilter; label: string }[] = [
     { key: 'ALL', label: 'All' },
@@ -672,6 +732,36 @@ export class KdsBoardComponent {
   constructor() {
     const timer = setInterval(() => this.nowTick.set(Date.now()), 15000);
     this.destroyRef.onDestroy(() => clearInterval(timer));
+
+    effect(() => {
+      const current = this.activeKitchenOrders();
+      if (!this.initializedOrders) {
+        for (const o of current) this.knownOrderIds.add(o.id);
+        this.initializedOrders = true;
+        return;
+      }
+      const added: string[] = [];
+      for (const o of current) {
+        if (!this.knownOrderIds.has(o.id)) {
+          this.knownOrderIds.add(o.id);
+          if (o.status === 'PENDING' || o.status === 'ACCEPTED') {
+            added.push(o.id);
+          }
+        }
+      }
+      if (added.length > 0) {
+        this.newlyArrivedIds.update((prev) => {
+          const next = new Set(prev);
+          for (const id of added) next.add(id);
+          return next;
+        });
+      }
+    });
+  }
+
+  isNewArrival(order: Order): boolean {
+    if (order.status !== 'PENDING' && order.status !== 'ACCEPTED') return false;
+    return this.newlyArrivedIds()?.has(order.id) || this.elapsedMinutes(order.createdAt) < 3;
   }
 
   unlockKitchenAudio(): void {

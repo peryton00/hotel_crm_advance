@@ -19,6 +19,34 @@ describe('KdsBoardComponent helpers', () => {
     expect(kds.shortOrderNumber('1042')).toBe('1042');
   });
 
+  it('highlights newly arrived unstarted orders only', () => {
+    const mockThis = {
+      newlyArrivedIds: () => new Set(['fresh-1']),
+      elapsedMinutes: (iso: string) => (iso === 'recent' ? 1 : 12),
+    };
+    expect(
+      kds.isNewArrival.call(mockThis, {
+        id: 'fresh-1',
+        status: 'PENDING',
+        createdAt: 'old',
+      } as Order),
+    ).toBe(true);
+    expect(
+      kds.isNewArrival.call(mockThis, {
+        id: 'old-1',
+        status: 'PENDING',
+        createdAt: 'recent',
+      } as Order),
+    ).toBe(true);
+    expect(
+      kds.isNewArrival.call(mockThis, {
+        id: 'fresh-1',
+        status: 'PREPARING',
+        createdAt: 'recent',
+      } as Order),
+    ).toBe(false);
+  });
+
   it('formats dine-in and takeaway source labels', () => {
     const baseOrder = {
       id: '1',
