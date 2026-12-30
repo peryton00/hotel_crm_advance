@@ -1965,52 +1965,55 @@ interface WhatsAppOutboxSummary {
                         [class.dot-online]="lanKdsEnabled()"
                         [class.dot-offline]="!lanKdsEnabled()"
                       ></span>
-                      {{ lanKdsEnabled() ? 'Enabled (Auto-Start)' : 'Disabled' }}
+                      {{ lanKdsEnabled() ? 'Auto-Start Enabled' : 'Disabled' }}
                     </span>
                   </div>
                 </div>
 
-                <div
-                  style="display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:0.9rem 1rem;border-radius:0.75rem;background:var(--color-bg);border:1px solid var(--color-border);margin-bottom:1rem;"
-                >
-                  <div>
-                    <div style="font-weight:700;font-size:0.92rem;color:var(--color-text-primary);">
-                      Enable LAN Kitchen Display
+                <div class="kds-settings-stack">
+                  <label class="apple-switch-tile" [class.is-active]="lanKdsEnabled()">
+                    <div class="switch-tile-left">
+                      <div class="tile-icon-box">
+                        <i class="ph ph-broadcast"></i>
+                      </div>
+                      <div class="tile-meta">
+                        <div class="tile-title-row">
+                          <strong>Enable LAN Kitchen Display</strong>
+                        </div>
+                        <span class="tile-desc">
+                          Saved on this till and active automatically every time the system reopens.
+                        </span>
+                      </div>
                     </div>
-                    <div style="font-size:0.8rem;color:var(--color-text-muted);margin-top:0.15rem;">
-                      Saved to this till. Re-enables automatically every time the system reopens.
+                    <div class="apple-switch">
+                      <input
+                        type="checkbox"
+                        [checked]="lanKdsEnabled()"
+                        (change)="lanKdsEnabled.set($any($event.target).checked)"
+                      />
+                      <span class="switch-slider"></span>
                     </div>
-                  </div>
-                  <label style="display:inline-flex;align-items:center;gap:0.5rem;cursor:pointer;">
-                    <input
-                      type="checkbox"
-                      [checked]="lanKdsEnabled()"
-                      (change)="lanKdsEnabled.set($any($event.target).checked)"
-                    />
-                    <span style="font-weight:700;font-size:0.85rem;">
-                      {{ lanKdsEnabled() ? 'ON' : 'OFF' }}
-                    </span>
                   </label>
-                </div>
 
-                <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
-                  <button
-                    type="button"
-                    class="btn btn-primary btn-sm pill-btn"
-                    [disabled]="isSavingKds()"
-                    (click)="saveLanKdsConfig()"
-                  >
-                    <i class="ph ph-floppy-disk"></i>
-                    <span>{{ isSavingKds() ? 'Saving...' : 'Save KDS Setting' }}</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-sm pill-btn"
-                    (click)="loadLanKdsInfo()"
-                  >
-                    <i class="ph ph-arrows-clockwise"></i>
-                    <span>Refresh LAN IP</span>
-                  </button>
+                  <div class="kds-actions-row">
+                    <button
+                      type="button"
+                      class="btn btn-primary btn-sm pill-btn"
+                      [disabled]="isSavingKds()"
+                      (click)="saveLanKdsConfig()"
+                    >
+                      <i class="ph ph-floppy-disk"></i>
+                      <span>{{ isSavingKds() ? 'Saving...' : 'Save KDS Setting' }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm pill-btn"
+                      (click)="loadLanKdsInfo()"
+                    >
+                      <i class="ph ph-arrows-clockwise"></i>
+                      <span>Refresh LAN IP</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -2021,21 +2024,22 @@ interface WhatsAppOutboxSummary {
                       <i class="ph ph-link"></i>
                     </div>
                     <div class="panel-title-text">
-                      <h2 class="heading-card">How to Connect the 2nd Screen</h2>
+                      <h2 class="heading-card">Connect the 2nd Screen</h2>
                       <p class="panel-subtitle">
-                        Open this link on your kitchen PC or tablet browser and set it to open on
+                        Open this address on your kitchen PC or tablet and pin it to open on
                         startup.
                       </p>
                     </div>
                   </div>
                 </div>
 
-                <div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:1rem;">
+                <div class="kds-url-row">
                   <input
                     type="text"
                     readonly
                     [value]="lanKdsUrl()"
-                    style="flex:1;padding:0.55rem 0.75rem;border-radius:0.55rem;border:1px solid var(--color-border);background:var(--color-bg);font-family:monospace;font-size:0.85rem;color:var(--color-text-primary);"
+                    aria-label="LAN Kitchen Display URL"
+                    class="kds-url-input"
                   />
                   <button
                     type="button"
@@ -2047,21 +2051,19 @@ interface WhatsAppOutboxSummary {
                   </button>
                 </div>
 
-                <ol class="wa-steps-list" style="margin:0;padding-left:1.25rem;line-height:1.65;">
+                <ol class="wa-steps-list">
                   <li>
-                    Connect the 2nd kitchen PC/tablet to the <strong>same Wi-Fi or LAN</strong> as
+                    Connect the 2nd kitchen PC or tablet to the <strong>same Wi-Fi / LAN</strong> as
                     this till.
                   </li>
                   <li>
-                    On the 2nd machine, open Chrome/Edge and go to
-                    <code>{{ lanKdsUrl() }}</code
-                    >, then sign in as <strong>Head Chef (KDS)</strong>.
+                    Open Chrome or Edge on the 2nd screen, visit <code>{{ lanKdsUrl() }}</code
+                    >, and sign in as <strong>Head Chef (KDS)</strong>.
                   </li>
                   <li>
-                    <strong>Auto-open on restart:</strong> In Chrome/Edge on the 2nd machine, set
-                    this URL as the <strong>On Startup → Open a specific page</strong> (or install
-                    it as a desktop shortcut). Whenever this till reopens, the 2nd screen reconnects
-                    automatically.
+                    <strong>Auto-open on restart:</strong> In Chrome/Edge on the 2nd machine, add
+                    this URL under <strong>On Startup → Open a specific page</strong> (or install it
+                    as a desktop app shortcut).
                   </li>
                   <li>
                     <strong>Windows Firewall (one-time on this till):</strong> Allow TCP port
@@ -5424,6 +5426,39 @@ interface WhatsAppOutboxSummary {
         .wa-instructions {
           flex: 1;
           min-width: 240px;
+
+          .kds-settings-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 0.9rem;
+          }
+
+          .kds-actions-row {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            flex-wrap: wrap;
+          }
+
+          .kds-url-row {
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            margin-bottom: 1rem;
+          }
+
+          .kds-url-input {
+            flex: 1;
+            min-width: 0;
+            padding: 0.55rem 0.8rem;
+            border-radius: 0.65rem;
+            border: 1px solid var(--color-border);
+            background: var(--color-bg);
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: var(--color-text-primary);
+          }
 
           .wa-steps-list {
             padding-left: 20px;
