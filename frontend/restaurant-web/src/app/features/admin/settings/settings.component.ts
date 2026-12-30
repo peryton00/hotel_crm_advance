@@ -1421,7 +1421,10 @@ interface WhatsAppOutboxSummary {
                       </p>
                     </div>
                   </div>
-                  <div class="panel-actions">
+                  <div
+                    class="panel-actions"
+                    style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;"
+                  >
                     @if (whatsAppBridge.connectionStatus() === 'CONNECTED') {
                       <span class="panel-badge badge-connected">
                         <span class="status-pulse-dot dot-online"></span> Connected
@@ -1435,6 +1438,16 @@ interface WhatsAppOutboxSummary {
                         <span class="status-pulse-dot dot-offline"></span> Disconnected
                       </span>
                     }
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm pill-btn"
+                      (click)="freshConnectWhatsApp()"
+                      [disabled]="isResettingWa()"
+                      title="Remove saved WhatsApp device link and generate a fresh QR code"
+                    >
+                      <i class="ph ph-arrows-clockwise" [class.ph-spin]="isResettingWa()"></i>
+                      <span>{{ isResettingWa() ? 'Resetting...' : 'Fresh Connect' }}</span>
+                    </button>
                   </div>
                 </div>
 
@@ -8689,10 +8702,30 @@ export class SettingsComponent implements OnInit {
   readonly soundService = inject(SoundService);
   private route = inject(ActivatedRoute);
 
+  readonly isResettingWa = signal<boolean>(false);
+
   disconnectWhatsApp(): void {
     this.whatsAppBridge.logout().subscribe({
       next: () => this.toastService.success('WhatsApp session disconnected.'),
       error: () => this.toastService.error('Failed to disconnect WhatsApp.'),
+    });
+  }
+
+  freshConnectWhatsApp(): void {
+    this.isResettingWa.set(true);
+    this.whatsAppBridge.logout().subscribe({
+      next: (res) => {
+        this.isResettingWa.set(false);
+        if (res?.success) {
+          this.toastService.success('Saved WhatsApp link cleared. Generating a fresh QR code...');
+        } else {
+          this.toastService.error(res?.message || 'Could not reset WhatsApp session.');
+        }
+      },
+      error: () => {
+        this.isResettingWa.set(false);
+        this.toastService.error('Could not reach local WhatsApp bridge.');
+      },
     });
   }
 

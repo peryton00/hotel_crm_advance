@@ -296,18 +296,33 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // 3. POST /disconnect /logout — Clears session & requests logout
+  // 3. POST /disconnect /logout — Clears saved device link & generates a fresh QR
   if (req.method === 'POST' && url.pathname === '/logout') {
     try {
+      clearReconnectTimer();
+      reconnectAttempts = 0;
+      currentQrDataUrl = null;
+      connectedPhone = null;
+      connectedName = null;
+      connectionStatus = 'DISCONNECTED';
       if (sock) {
-        await sock.logout().catch(() => {});
+        await Promise.race([
+          sock.logout().catch(() => {}),
+          new Promise((r) => setTimeout(r, 2000)),
+        ]);
+        try {
+          sock.ev.removeAllListeners();
+          sock.end(undefined);
+        } catch {}
+        sock = null;
       }
+      isInitializing = false;
       try {
         fs.rmSync(AUTH_DIR, { recursive: true, force: true });
       } catch {}
       initWhatsApp().catch(() => {});
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: true, message: 'Logged out successfully' }));
+      res.end(JSON.stringify({ success: true, message: 'Device link cleared. Generating fresh QR.' }));
     } catch (err) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ success: false, error: err.message }));
