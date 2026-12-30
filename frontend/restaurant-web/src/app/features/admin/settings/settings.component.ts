@@ -30,6 +30,7 @@ type SettingsTab =
   | 'tax'
   | 'printer'
   | 'whatsapp'
+  | 'kds'
   | 'service'
   | 'maintenance'
   | 'backup'
@@ -1936,6 +1937,141 @@ interface WhatsAppOutboxSummary {
             </div>
           }
 
+          <!-- TAB 3B: KITCHEN DISPLAY (2ND SCREEN ON LAN) -->
+          @if (activeTab === 'kds') {
+            <div class="settings-grid">
+              <div class="panel-box apple-card">
+                <div class="panel-header-row">
+                  <div class="panel-title-group">
+                    <div class="panel-icon-wrap icon-amber">
+                      <i class="ph ph-monitor"></i>
+                    </div>
+                    <div class="panel-title-text">
+                      <h2 class="heading-card">Kitchen Display (2nd Screen)</h2>
+                      <p class="panel-subtitle">
+                        Allow a separate kitchen tablet or PC on the same Wi-Fi/LAN to open KDS
+                        automatically whenever this till starts.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="panel-actions">
+                    <span
+                      class="panel-badge"
+                      [class.badge-connected]="lanKdsEnabled()"
+                      [class.badge-offline]="!lanKdsEnabled()"
+                    >
+                      <span
+                        class="status-pulse-dot"
+                        [class.dot-online]="lanKdsEnabled()"
+                        [class.dot-offline]="!lanKdsEnabled()"
+                      ></span>
+                      {{ lanKdsEnabled() ? 'Enabled (Auto-Start)' : 'Disabled' }}
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  style="display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:0.9rem 1rem;border-radius:0.75rem;background:var(--color-bg);border:1px solid var(--color-border);margin-bottom:1rem;"
+                >
+                  <div>
+                    <div style="font-weight:700;font-size:0.92rem;color:var(--color-text-primary);">
+                      Enable LAN Kitchen Display
+                    </div>
+                    <div style="font-size:0.8rem;color:var(--color-text-muted);margin-top:0.15rem;">
+                      Saved to this till. Re-enables automatically every time the system reopens.
+                    </div>
+                  </div>
+                  <label style="display:inline-flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                    <input
+                      type="checkbox"
+                      [checked]="lanKdsEnabled()"
+                      (change)="lanKdsEnabled.set($any($event.target).checked)"
+                    />
+                    <span style="font-weight:700;font-size:0.85rem;">
+                      {{ lanKdsEnabled() ? 'ON' : 'OFF' }}
+                    </span>
+                  </label>
+                </div>
+
+                <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm pill-btn"
+                    [disabled]="isSavingKds()"
+                    (click)="saveLanKdsConfig()"
+                  >
+                    <i class="ph ph-floppy-disk"></i>
+                    <span>{{ isSavingKds() ? 'Saving...' : 'Save KDS Setting' }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm pill-btn"
+                    (click)="loadLanKdsInfo()"
+                  >
+                    <i class="ph ph-arrows-clockwise"></i>
+                    <span>Refresh LAN IP</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="panel-box apple-card">
+                <div class="panel-header-row">
+                  <div class="panel-title-group">
+                    <div class="panel-icon-wrap icon-green">
+                      <i class="ph ph-link"></i>
+                    </div>
+                    <div class="panel-title-text">
+                      <h2 class="heading-card">How to Connect the 2nd Screen</h2>
+                      <p class="panel-subtitle">
+                        Open this link on your kitchen PC or tablet browser and set it to open on
+                        startup.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:1rem;">
+                  <input
+                    type="text"
+                    readonly
+                    [value]="lanKdsUrl()"
+                    style="flex:1;padding:0.55rem 0.75rem;border-radius:0.55rem;border:1px solid var(--color-border);background:var(--color-bg);font-family:monospace;font-size:0.85rem;color:var(--color-text-primary);"
+                  />
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm pill-btn"
+                    (click)="copyLanKdsUrl()"
+                  >
+                    <i class="ph ph-copy"></i>
+                    <span>Copy URL</span>
+                  </button>
+                </div>
+
+                <ol class="wa-steps-list" style="margin:0;padding-left:1.25rem;line-height:1.65;">
+                  <li>
+                    Connect the 2nd kitchen PC/tablet to the <strong>same Wi-Fi or LAN</strong> as
+                    this till.
+                  </li>
+                  <li>
+                    On the 2nd machine, open Chrome/Edge and go to
+                    <code>{{ lanKdsUrl() }}</code
+                    >, then sign in as <strong>Head Chef (KDS)</strong>.
+                  </li>
+                  <li>
+                    <strong>Auto-open on restart:</strong> In Chrome/Edge on the 2nd machine, set
+                    this URL as the <strong>On Startup → Open a specific page</strong> (or install
+                    it as a desktop shortcut). Whenever this till reopens, the 2nd screen reconnects
+                    automatically.
+                  </li>
+                  <li>
+                    <strong>Windows Firewall (one-time on this till):</strong> Allow TCP port
+                    <code>3000</code> on your <strong>Private</strong> network profile.
+                  </li>
+                </ol>
+              </div>
+            </div>
+          }
+
           <!-- TAB 4: KITCHEN & OPERATIONS -->
           @if (activeTab === 'service') {
             <div class="settings-grid">
@@ -3596,7 +3732,9 @@ interface WhatsAppOutboxSummary {
             </div>
           }
 
-          @if (isDirty() && activeTab !== 'security' && activeTab !== 'backup') {
+          @if (
+            isDirty() && activeTab !== 'security' && activeTab !== 'backup' && activeTab !== 'kds'
+          ) {
             <div
               class="settings-floating-save-bar"
               role="region"
@@ -8965,6 +9103,15 @@ export class SettingsComponent implements OnInit {
         'whatsapp web baileys bill delivery qr code phone gateway instant receipts free automated direct messaging',
     },
     {
+      id: 'kds' as SettingsTab,
+      category: 'HARDWARE & INTEGRATIONS',
+      label: 'Kitchen Display (LAN)',
+      icon: 'ph-monitor',
+      badge: '2ND SCREEN',
+      keywords:
+        'kds kitchen display second screen lan wifi auto open startup head chef tablet monitor',
+    },
+    {
       id: 'maintenance' as SettingsTab,
       category: 'PLATFORM & SYSTEM',
       label: 'System & Diagnostics',
@@ -9041,6 +9188,69 @@ export class SettingsComponent implements OnInit {
       this.loadPrintQueue();
     } else if (tab === 'whatsapp') {
       this.loadWhatsAppOutbox();
+    } else if (tab === 'kds') {
+      this.loadLanKdsInfo();
+    }
+  }
+
+  readonly lanKdsEnabled = signal<boolean>(false);
+  readonly lanKdsUrl = signal<string>('http://127.0.0.1:3000/admin/kds?kiosk=1');
+  readonly isSavingKds = signal<boolean>(false);
+
+  loadLanKdsInfo(): void {
+    this.http
+      .get<{
+        data?: { lan_kds_enabled?: boolean; kds_url?: string };
+      }>(`${environment.apiBaseUrl}/system/lan-info`)
+      .subscribe({
+        next: (res) => {
+          const d = res?.data;
+          if (d) {
+            this.lanKdsEnabled.set(!!d.lan_kds_enabled);
+            if (d.kds_url) this.lanKdsUrl.set(d.kds_url);
+          }
+        },
+        error: () => {
+          this.toastService.error('Could not load LAN Kitchen Display status.');
+        },
+      });
+  }
+
+  saveLanKdsConfig(): void {
+    this.isSavingKds.set(true);
+    this.http
+      .post<{
+        data?: { lan_kds_enabled?: boolean; kds_url?: string };
+      }>(`${environment.apiBaseUrl}/system/kds-config`, {
+        lan_kds_enabled: this.lanKdsEnabled(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.isSavingKds.set(false);
+          const d = res?.data;
+          if (d) {
+            this.lanKdsEnabled.set(!!d.lan_kds_enabled);
+            if (d.kds_url) this.lanKdsUrl.set(d.kds_url);
+          }
+          this.toastService.success(
+            this.lanKdsEnabled()
+              ? 'LAN Kitchen Display enabled and saved for automatic startup.'
+              : 'LAN Kitchen Display disabled and saved.',
+          );
+        },
+        error: () => {
+          this.isSavingKds.set(false);
+          this.toastService.error('Failed to save LAN Kitchen Display setting.');
+        },
+      });
+  }
+
+  copyLanKdsUrl(): void {
+    const url = this.lanKdsUrl();
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(url).then(() => {
+        this.toastService.success('Kitchen Display URL copied.');
+      });
     }
   }
 

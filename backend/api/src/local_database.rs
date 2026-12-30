@@ -10,6 +10,7 @@ use std::{
 pub const DEFAULT_RETENTION_COUNT: usize = 7;
 pub const DEFAULT_MAX_TOTAL_MB: u64 = 512;
 const BACKUP_CONFIG_FILE: &str = "backup_config.json";
+const KDS_CONFIG_FILE: &str = "kds_config.json";
 const BACKUP_PREFIX: &str = "restaurant-backup-";
 const RESTORE_STAGE_FILE: &str = "restaurant.sqlite3.restore";
 
@@ -39,6 +40,27 @@ impl Default for BackupConfig {
             last_backup_error: None,
         }
     }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KdsLanConfig {
+    pub lan_kds_enabled: bool,
+}
+
+pub fn load_kds_config(data_dir: &Path) -> KdsLanConfig {
+    let path = data_dir.join(KDS_CONFIG_FILE);
+    std::fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_kds_config(data_dir: &Path, config: &KdsLanConfig) -> Result<(), std::io::Error> {
+    std::fs::create_dir_all(data_dir)?;
+    let bytes = serde_json::to_vec_pretty(config)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    std::fs::write(data_dir.join(KDS_CONFIG_FILE), bytes)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -700,7 +722,17 @@ pub async fn serve(
     directory: &Path,
     shutdown: tokio::sync::oneshot::Receiver<()>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    use axum::{extract::State, http::StatusCode, routing::get, Json, Router};
+    use axum::{
+        extract::{ConnectInfo, State},
+        http::StatusCode,
+        routing::{get, post},
+        Json, Router,
+    };
+    use std::net::SocketAddr;
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
 
     async fn health(State(pool): State<SqlitePool>) -> Result<Json<serde_json::Value>, StatusCode> {
         sqlx::query("SELECT 1")
@@ -710,66 +742,110 @@ pub async fn serve(
         Ok(Json(serde_json::json!({"status":"ok","database":"sqlite"})))
     }
 
-    async fn lan_info(State(pool): State<SqlitePool>) -> Json<serde_json::Value> {
-        let ip = detect_lan_ipv4().unwrap_or_else(|| "127.0.0.1".to_string());
-        let _ = pool;
-        Json(serde_json::json!({
-            "success": true,
-            "data": {
-                "lan_ip": ip,
-                "port": 3000,
-                "kds_url": format!("http://{ip}:3000/admin/kds?kiosk=1")
-            }
-        }))
-    }
+    let kds_enabled = Arc::new(AtomicBool::new(load_kds_config(directory).lan_kds_enabled));
+    let kds_flag_info = kds_enabled.clone();
+    let kds_flag_save = kds_enabled.clone();
+    let kds_flag_fallback = kds_enabled.clone();
+    let kds_dir = directory.to_path_buf();
 
-    async fn lan_fallback(
-        method: axum::http::Method,
-        uri: axum::http::Uri,
-    ) -> axum::response::Response {
-        use axum::response::IntoResponse;
-        let path = uri.path();
-        if path.starts_with("/api/") || method != axum::http::Method::GET {
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(serde_json::json!({
-                    "error": {"message": "This operation is not available on the SQLite backend yet."}
-                })),
-            )
-                .into_response();
-        }
-        let Some(root) = resolve_web_dist_dir() else {
-            return (
-                StatusCode::NOT_FOUND,
-                "KDS web bundle not found. Run `npm run build:desktop` first.",
-            )
-                .into_response();
-        };
-        let rel = path.trim_start_matches('/');
-        let candidate = if rel.is_empty() {
-            root.join("index.html")
-        } else {
-            let mut safe = root.clone();
-            for seg in rel.split('/') {
-                if seg.is_empty() || seg == "." || seg == ".." || seg.contains('\\') {
-                    return StatusCode::BAD_REQUEST.into_response();
+    let lan_info = move || {
+        let enabled = kds_flag_info.load(Ordering::Relaxed);
+        async move {
+            let ip = detect_lan_ipv4().unwrap_or_else(|| "127.0.0.1".to_string());
+            Json(serde_json::json!({
+                "success": true,
+                "data": {
+                    "lan_kds_enabled": enabled,
+                    "lan_ip": ip,
+                    "port": 3000,
+                    "kds_url": format!("http://{ip}:3000/admin/kds?kiosk=1")
                 }
-                safe.push(seg);
-            }
-            if safe.is_file() {
-                safe
-            } else {
-                root.join("index.html")
-            }
-        };
-        match tokio::fs::read(&candidate).await {
-            Ok(bytes) => {
-                let ctype = mime_for_path(&candidate);
-                ([(axum::http::header::CONTENT_TYPE, ctype)], bytes).into_response()
-            }
-            Err(_) => StatusCode::NOT_FOUND.into_response(),
+            }))
         }
-    }
+    };
+
+    let save_kds = move |Json(payload): Json<KdsLanConfig>| {
+        let flag = kds_flag_save.clone();
+        let dir = kds_dir.clone();
+        async move {
+            match save_kds_config(&dir, &payload) {
+                Ok(()) => {
+                    flag.store(payload.lan_kds_enabled, Ordering::Relaxed);
+                    let ip = detect_lan_ipv4().unwrap_or_else(|| "127.0.0.1".to_string());
+                    Ok(Json(serde_json::json!({
+                        "success": true,
+                        "data": {
+                            "lan_kds_enabled": payload.lan_kds_enabled,
+                            "lan_ip": ip,
+                            "port": 3000,
+                            "kds_url": format!("http://{ip}:3000/admin/kds?kiosk=1")
+                        }
+                    })))
+                }
+                Err(err) => Err((
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(serde_json::json!({"error": {"message": err.to_string()}})),
+                )),
+            }
+        }
+    };
+
+    let lan_fallback = move |ConnectInfo(addr): ConnectInfo<SocketAddr>,
+                             method: axum::http::Method,
+                             uri: axum::http::Uri| {
+        let flag = kds_flag_fallback.clone();
+        async move {
+            use axum::response::IntoResponse;
+            let path = uri.path();
+            if path.starts_with("/api/") || method != axum::http::Method::GET {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(serde_json::json!({
+                        "error": {"message": "This operation is not available on the SQLite backend yet."}
+                    })),
+                )
+                    .into_response();
+            }
+            if !addr.ip().is_loopback() && !flag.load(Ordering::Relaxed) {
+                return (
+                    StatusCode::FORBIDDEN,
+                    "LAN Kitchen Display is disabled in Settings on the Primary Till.",
+                )
+                    .into_response();
+            }
+            let Some(root) = resolve_web_dist_dir() else {
+                return (
+                    StatusCode::NOT_FOUND,
+                    "KDS web bundle not found. Run `npm run build:desktop` first.",
+                )
+                    .into_response();
+            };
+            let rel = path.trim_start_matches('/');
+            let candidate = if rel.is_empty() {
+                root.join("index.html")
+            } else {
+                let mut safe = root.clone();
+                for seg in rel.split('/') {
+                    if seg.is_empty() || seg == "." || seg == ".." || seg.contains('\\') {
+                        return StatusCode::BAD_REQUEST.into_response();
+                    }
+                    safe.push(seg);
+                }
+                if safe.is_file() {
+                    safe
+                } else {
+                    root.join("index.html")
+                }
+            };
+            match tokio::fs::read(&candidate).await {
+                Ok(bytes) => {
+                    let ctype = mime_for_path(&candidate);
+                    ([(axum::http::header::CONTENT_TYPE, ctype)], bytes).into_response()
+                }
+                Err(_) => StatusCode::NOT_FOUND.into_response(),
+            }
+        }
+    };
 
     let pool = open(directory).await?;
     let worker_pool = pool.clone();
@@ -786,6 +862,7 @@ pub async fn serve(
         .route("/api/v1/health/live", get(crate::routes::health::liveness))
         .route("/api/v1/health/ready", get(health))
         .route("/api/v1/system/lan-info", get(lan_info))
+        .route("/api/v1/system/kds-config", post(save_kds))
         .fallback(lan_fallback)
         .with_state(pool)
         .merge(staff)
@@ -829,11 +906,14 @@ pub async fn serve(
         }
     });
     let wa_worker = tokio::spawn(crate::services::WhatsAppService::run_outbox_worker(wa_pool));
-    let result = axum::serve(listener, router)
-        .with_graceful_shutdown(async {
-            let _ = shutdown.await;
-        })
-        .await;
+    let result = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        let _ = shutdown.await;
+    })
+    .await;
     if let Some(task) = worker {
         task.abort();
     }
