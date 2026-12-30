@@ -2059,64 +2059,66 @@ interface WhatsAppOutboxSummary {
                   </button>
                 </div>
 
-                <div class="kds-bento-grid" role="list">
-                  <div class="kds-bento-card" role="listitem">
-                    <div class="kds-bento-top">
-                      <div class="kds-bento-icon icon-blue">
-                        <i class="ph ph-wifi-high"></i>
-                      </div>
-                      <span class="kds-bento-step">STEP 01</span>
+                <div class="kds-grouped-list" role="list">
+                  <div class="kds-grouped-row" role="listitem">
+                    <div class="kds-row-icon icon-blue">
+                      <i class="ph ph-wifi-high"></i>
                     </div>
-                    <strong class="kds-bento-title">Same Wi-Fi / LAN</strong>
-                    <p class="kds-bento-desc">
-                      Connect the kitchen PC or tablet to the same local network as this till.
-                    </p>
+                    <div class="kds-row-content">
+                      <div class="kds-row-title">1. Join the Same Wi-Fi / LAN</div>
+                      <div class="kds-row-sub">
+                        Connect the kitchen PC or tablet to the same local network as this till.
+                      </div>
+                    </div>
                   </div>
 
-                  <div class="kds-bento-card" role="listitem">
-                    <div class="kds-bento-top">
-                      <div class="kds-bento-icon icon-amber">
-                        <i class="ph ph-chef-hat"></i>
-                      </div>
-                      <span class="kds-bento-step">STEP 02</span>
+                  <div class="kds-grouped-row" role="listitem">
+                    <div class="kds-row-icon icon-amber">
+                      <i class="ph ph-chef-hat"></i>
                     </div>
-                    <strong class="kds-bento-title">Open &amp; Sign In</strong>
-                    <p class="kds-bento-desc">
-                      Visit <code>{{ lanKdsUrl() }}</code> in Chrome/Edge and sign in as
-                      <strong>Head Chef (KDS)</strong>.
-                    </p>
+                    <div class="kds-row-content">
+                      <div class="kds-row-title">2. Open KDS &amp; Sign In</div>
+                      <div class="kds-row-sub">
+                        Open Chrome or Edge on the 2nd screen, go to
+                        <code>{{ lanKdsUrl() }}</code
+                        >, and sign in as <strong>Head Chef (KDS)</strong>.
+                      </div>
+                    </div>
                   </div>
 
-                  <div class="kds-bento-card" role="listitem">
-                    <div class="kds-bento-top">
-                      <div class="kds-bento-icon icon-green">
-                        <i class="ph ph-rocket-launch"></i>
-                      </div>
-                      <span class="kds-bento-step">STEP 03</span>
+                  <div class="kds-grouped-row" role="listitem">
+                    <div class="kds-row-icon icon-green">
+                      <i class="ph ph-rocket-launch"></i>
                     </div>
-                    <strong class="kds-bento-title">Auto-Open on Boot</strong>
-                    <p class="kds-bento-desc">
-                      Set this URL under Chrome/Edge
-                      <strong>On Startup &rarr; Open a specific page</strong> (or
-                      <strong>Install App</strong>).
-                    </p>
+                    <div class="kds-row-content">
+                      <div class="kds-row-title">3. Auto-Open When System Reopens</div>
+                      <div class="kds-row-sub">
+                        Set this URL under Chrome/Edge
+                        <strong>On Startup &rarr; Open a specific page</strong> (or pin via
+                        <strong>Install App</strong>).
+                      </div>
+                    </div>
                   </div>
 
-                  <div class="kds-bento-card" role="listitem">
-                    <div class="kds-bento-top">
-                      <div class="kds-bento-icon icon-crimson">
-                        <i class="ph ph-shield-check"></i>
-                      </div>
-                      <span class="kds-bento-step">STEP 04</span>
+                  <div class="kds-grouped-row" role="listitem">
+                    <div class="kds-row-icon icon-crimson">
+                      <i class="ph ph-shield-check"></i>
                     </div>
-                    <strong class="kds-bento-title">Allow Port 3000</strong>
-                    <p class="kds-bento-desc">
-                      One-time on this till: allow TCP port <code>3000</code> on your
-                      <strong>Private</strong> firewall profile.
-                    </p>
-                    <button type="button" class="kds-mini-copy-btn" (click)="copyFirewallCommand()">
+                    <div class="kds-row-content">
+                      <div class="kds-row-title">4. Allow Port 3000 (One-Time on Till)</div>
+                      <div class="kds-row-sub">
+                        Permit inbound TCP port <code>3000</code> on your
+                        <strong>Private</strong> Windows Firewall profile.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      class="kds-mini-copy-btn"
+                      (click)="copyFirewallCommand()"
+                      title="Copy PowerShell firewall rule"
+                    >
                       <i class="ph ph-terminal-window"></i>
-                      <span>Copy Firewall Command</span>
+                      <span>Copy</span>
                     </button>
                   </div>
                 </div>
@@ -5549,47 +5551,41 @@ interface WhatsAppOutboxSummary {
             flex-shrink: 0;
           }
 
-          .kds-bento-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 0.85rem;
-          }
-
-          .kds-bento-card {
+          .kds-grouped-list {
             display: flex;
             flex-direction: column;
-            gap: 0.45rem;
-            padding: 1rem;
-            border-radius: 0.9rem;
+            border-radius: 0.85rem;
             background: var(--color-bg);
             border: 1px solid var(--color-border);
-            transition:
-              transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
-              border-color 160ms ease,
-              box-shadow 160ms ease;
+            overflow: hidden;
+          }
+
+          .kds-grouped-row {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            padding: 0.85rem 1rem;
+            border-bottom: 1px solid var(--color-border);
+            transition: background-color 140ms ease;
+
+            &:last-child {
+              border-bottom: none;
+            }
 
             &:hover {
-              transform: translateY(-2px);
-              border-color: rgba(194, 24, 7, 0.35);
-              box-shadow: 0 8px 20px rgba(18, 18, 18, 0.06);
+              background: rgba(18, 18, 18, 0.025);
             }
           }
 
-          .kds-bento-top {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 0.15rem;
-          }
-
-          .kds-bento-icon {
+          .kds-row-icon {
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            flex-shrink: 0;
             width: 2.15rem;
             height: 2.15rem;
-            border-radius: 0.65rem;
-            font-size: 1.1rem;
+            border-radius: 0.6rem;
+            font-size: 1.05rem;
 
             &.icon-blue {
               background: rgba(37, 99, 235, 0.12);
@@ -5609,30 +5605,27 @@ interface WhatsAppOutboxSummary {
             }
           }
 
-          .kds-bento-step {
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            font-size: 0.68rem;
-            font-weight: 800;
-            letter-spacing: 0.06em;
-            color: var(--color-text-muted);
+          .kds-row-content {
+            flex: 1;
+            min-width: 0;
           }
 
-          .kds-bento-title {
-            font-size: 0.92rem;
-            font-weight: 800;
+          .kds-row-title {
+            font-size: 0.86rem;
+            font-weight: 700;
             color: var(--color-text-primary);
             letter-spacing: -0.01em;
           }
 
-          .kds-bento-desc {
-            margin: 0;
-            font-size: 0.8rem;
-            line-height: 1.5;
+          .kds-row-sub {
+            margin-top: 0.15rem;
+            font-size: 0.78rem;
+            line-height: 1.45;
             color: var(--color-text-muted);
             overflow-wrap: anywhere;
 
             code {
-              padding: 0.1rem 0.35rem;
+              padding: 0.08rem 0.35rem;
               border-radius: 0.3rem;
               background: var(--color-surface);
               border: 1px solid var(--color-border);
@@ -5642,12 +5635,11 @@ interface WhatsAppOutboxSummary {
           }
 
           .kds-mini-copy-btn {
-            align-self: flex-start;
-            margin-top: auto;
+            flex-shrink: 0;
             display: inline-flex;
             align-items: center;
             gap: 0.35rem;
-            padding: 0.32rem 0.65rem;
+            padding: 0.34rem 0.7rem;
             border-radius: 999px;
             border: 1px solid var(--color-border);
             background: var(--color-surface);
@@ -5673,17 +5665,20 @@ interface WhatsAppOutboxSummary {
           :host-context([data-theme='dark']),
           :host-context(.theme-dark) {
             .kds-endpoint-bar,
-            .kds-bento-card {
+            .kds-grouped-list {
               background: rgba(255, 255, 255, 0.04);
               border-color: rgba(255, 255, 255, 0.1);
             }
 
-            .kds-bento-card:hover {
-              border-color: rgba(212, 175, 55, 0.45);
-              box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+            .kds-grouped-row {
+              border-bottom-color: rgba(255, 255, 255, 0.08);
+
+              &:hover {
+                background: rgba(255, 255, 255, 0.035);
+              }
             }
 
-            .kds-bento-icon {
+            .kds-row-icon {
               &.icon-blue {
                 background: rgba(59, 130, 246, 0.18);
                 color: #60a5fa;
@@ -5702,7 +5697,7 @@ interface WhatsAppOutboxSummary {
               }
             }
 
-            .kds-bento-desc code,
+            .kds-row-sub code,
             .kds-mini-copy-btn {
               background: rgba(255, 255, 255, 0.07);
               border-color: rgba(255, 255, 255, 0.12);
@@ -5710,7 +5705,7 @@ interface WhatsAppOutboxSummary {
           }
 
           @media (prefers-reduced-motion: reduce) {
-            .kds-bento-card,
+            .kds-grouped-row,
             .kds-mini-copy-btn {
               transition: none;
             }
