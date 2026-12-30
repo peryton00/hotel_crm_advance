@@ -410,7 +410,7 @@ pub async fn public_service_request(
     let request_type = normalize_customer_request_type(&req.request_type)?;
     let note = req.note.as_deref().map(str::trim).filter(|v| !v.is_empty());
 
-    let table_row: Option<(
+    type PgTableLookupRow = (
         Uuid,
         Uuid,
         String,
@@ -418,7 +418,8 @@ pub async fn public_service_request(
         Option<String>,
         Option<Uuid>,
         Option<Uuid>,
-    )> = sqlx::query_as(
+    );
+    let table_row: Option<PgTableLookupRow> = sqlx::query_as(
         "SELECT id, restaurant_id, COALESCE(table_number, number), section, current_seating_session_id, assigned_waiter_id, assigned_staff_id FROM tables WHERE id::text = $1 OR qr_token = $1 OR qr_code_identifier = $1 LIMIT 1",
     )
     .bind(&table_key)

@@ -412,7 +412,16 @@ async fn public_service_request(
     let note = req.note.as_deref().map(str::trim).filter(|v| !v.is_empty());
 
     let mut tx = s.pool.begin_with("BEGIN IMMEDIATE").await?;
-    let table_row: Option<(String, String, String, String, Option<String>, Option<String>, Option<String>)> =
+    type SqliteTableLookupRow = (
+        String,
+        String,
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let table_row: Option<SqliteTableLookupRow> =
         sqlx::query_as(
             "SELECT id, restaurant_id, table_number, section, current_seating_session_id, assigned_waiter_id, assigned_staff_id FROM tables WHERE id=?1 OR qr_token=?1 OR qr_code_identifier=?1 LIMIT 1",
         )
@@ -615,7 +624,14 @@ pub(crate) async fn create_order_ready_alert_sqlite(
         Ok(tx) => tx,
         Err(_) => return,
     };
-    let table_info: Option<(String, String, Option<String>, Option<String>, Option<String>)> =
+    type SqliteReadyTableRow = (
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let table_info: Option<SqliteReadyTableRow> =
         sqlx::query_as(
             "SELECT table_number, section, current_seating_session_id, assigned_waiter_id, assigned_staff_id FROM tables WHERE id=?1 AND restaurant_id=?2",
         )
