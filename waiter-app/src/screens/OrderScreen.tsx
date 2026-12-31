@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -11,16 +11,25 @@ import {
 } from 'react-native';
 import {
   createDineInOrder,
+  listActiveOrders,
   listMenuCategories,
   listMenuItems,
   listTables,
   MenuCategory,
   MenuItem,
+  Order,
   RestaurantTable,
   StaffUser,
+  subscribeToEvents,
 } from '../api';
 import { colors, shared } from '../theme';
-import { filterOrderableTables, formatPaise, generateIdempotencyKey } from '../utils';
+import {
+  filterOrderableTables,
+  formatOrderStatusLabel,
+  formatPaise,
+  generateIdempotencyKey,
+  isActiveUnpaidOrder,
+} from '../utils';
 
 interface OrderScreenProps {
   user: StaffUser;
@@ -29,6 +38,8 @@ interface OrderScreenProps {
 
 export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
   const [tables, setTables] = useState<RestaurantTable[]>([]);
+  const [activeOrders, setActiveOrders] = useState<Order[]>([]);
+  const [showActiveDishes, setShowActiveDishes] = useState(true);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [items, setItems] = useState<MenuItem[]>([]);
   const [selectedTableId, setSelectedTableId] = useState<string | null>(
@@ -42,30 +53,44 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const lastPreselectRef = useRef<string | null | undefined>(preselectedTableId);
 
   const orderableTables = useMemo(
     () => filterOrderableTables(tables, user.id),
     [tables, user.id]
   );
 
+  // Only apply preselectedTableId when it explicitly changes (never snap back on manual chip tap)
   useEffect(() => {
-    if (preselectedTableId && orderableTables.some((t) => t.id === preselectedTableId)) {
-      setSelectedTableId(preselectedTableId);
-    } else if (selectedTableId && !orderableTables.some((t) => t.id === selectedTableId)) {
-      setSelectedTableId(orderableTables[0]?.id ?? null);
-    } else if (!selectedTableId && orderableTables.length > 0) {
-      setSelectedTableId(orderableTables[0].id);
+    if (preselectedTableId !== lastPreselectRef.current) {
+      lastPreselectRef.current = preselectedTableId;
+      if (preselectedTableId && orderableTables.some((t) => t.id === preselectedTableId)) {
+        setSelectedTableId(preselectedTableId);
+      }
     }
-  }, [preselectedTableId, orderableTables, selectedTableId]);
+  }, [preselectedTableId, orderableTables]);
+
+  // Keep selectedTableId valid when the orderable table list updates
+  useEffect(() => {
+    setSelectedTableId((prev) => {
+      if (prev && orderableTables.some((t) => t.id === prev)) return prev;
+      if (preselectedTableId && orderableTables.some((t) => t.id === preselectedTableId)) {
+        return preselectedTableId;
+      }
+      return orderableTables[0]?.id ?? null;
+    });
+  }, [orderableTables, preselectedTableId]);
 
   const loadData = useCallback(async () => {
     try {
-      const [tbls, cats, menu] = await Promise.all([
+      const [tbls, ords, cats, menu] = await Promise.all([
         listTables(),
+        listActiveOrders().catch(() => [] as Order[]),
         listMenuCategories().catch(() => [] as MenuCategory[]),
         listMenuItems(),
       ]);
       setTables(tbls);
+      setActiveOrders(ords.filter(isActiveUnpaidOrder));
       setCategories(cats.filter((c) => c.is_active));
       setItems(menu.filter((m) => m.is_available));
       const allowed = filterOrderableTables(tbls, user.id);
@@ -82,9 +107,65 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
     }
   }, [user.id]);
 
+  const refreshTablesAndOrders = useCallback(async () => {
+    try {
+      const [tbls, ords] = await Promise.all([
+        listTables(),
+        listActiveOrders().catch(() => [] as Order[]),
+      ]);
+      setTables(tbls);
+      setActiveOrders(ords.filter(isActiveUnpaidOrder));
+    } catch {
+      // Ignore transient background refresh errors
+    }
+  }, []);
+
   useEffect(() => {
     void loadData();
-  }, [loadData]);
+    const unsub = subscribeToEvents((evt) => {
+      if (
+        evt.event === 'NEW_ORDER' ||
+        evt.event === 'ORDER_CREATED' ||
+        evt.event === 'ORDER_UPDATED' ||
+        evt.event === 'ORDER_STATUS_CHANGED' ||
+        evt.event === 'TABLE_STATUS_CHANGED' ||
+        evt.event === 'TABLE_WAITER_ASSIGNED'
+      ) {
+        void refreshTablesAndOrders();
+      }
+    });
+    return unsub;
+  }, [loadData, refreshTablesAndOrders]);
+
+  const selectedTable = useMemo(
+    () => orderableTables.find((t) => t.id === selectedTableId) ?? null,
+    [orderableTables, selectedTableId]
+  );
+
+  const selectedTableDishes = useMemo(() => {
+    if (!selectedTableId) return [];
+    const rows: Array<{
+      key: string;
+      name: string;
+      quantity: number;
+      statusLabel: string;
+      orderNumber: string;
+    }> = [];
+    for (const ord of activeOrders) {
+      if (ord.table_id !== selectedTableId) continue;
+      const statusLabel = formatOrderStatusLabel(ord.status);
+      for (const it of ord.items || []) {
+        rows.push({
+          key: `${ord.id}-${it.id}`,
+          name: it.item_name,
+          quantity: it.quantity,
+          statusLabel,
+          orderNumber: ord.order_number,
+        });
+      }
+    }
+    return rows;
+  }, [activeOrders, selectedTableId]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -159,6 +240,7 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
         type: 'ok',
         text: `Order #${created.order_number} sent for Table ${table.table_number}`,
       });
+      void refreshTablesAndOrders();
     } catch (err) {
       setBanner({
         type: 'err',
@@ -210,6 +292,42 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
             })
           )}
         </ScrollView>
+
+        {selectedTable && selectedTableDishes.length > 0 ? (
+          <View style={styles.activeDishesCard}>
+            <Pressable
+              onPress={() => setShowActiveDishes((v) => !v)}
+              style={styles.activeDishesHeader}
+            >
+              <Text style={styles.activeDishesTitle}>
+                Active Dishes · T{selectedTable.table_number} ({selectedTableDishes.length})
+              </Text>
+              <Text style={styles.activeDishesToggle}>
+                {showActiveDishes ? 'Hide' : 'Show'}
+              </Text>
+            </Pressable>
+            {showActiveDishes ? (
+              <View style={styles.activeDishesList}>
+                {selectedTableDishes.map((d) => (
+                  <View key={d.key} style={styles.activeDishRow}>
+                    <Text style={styles.activeDishName} numberOfLines={1}>
+                      {d.quantity}× {d.name}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.activeDishStatus,
+                        d.statusLabel === 'Ready' && { color: colors.success },
+                        d.statusLabel === 'Started' && { color: colors.warn },
+                      ]}
+                    >
+                      {d.statusLabel}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
 
         <TextInput
           style={shared.input}
@@ -393,6 +511,31 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 14, fontWeight: '700', color: colors.ink },
   chipTextActive: { color: '#FFFFFF' },
+  activeDishesCard: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 6,
+  },
+  activeDishesHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  activeDishesTitle: { fontSize: 12, fontWeight: '700', color: colors.ink },
+  activeDishesToggle: { fontSize: 12, fontWeight: '600', color: colors.accent },
+  activeDishesList: { gap: 4 },
+  activeDishRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  activeDishName: { fontSize: 12, color: colors.ink, flex: 1 },
+  activeDishStatus: { fontSize: 11, fontWeight: '700', color: colors.muted },
   catChip: {
     minHeight: 36,
     paddingHorizontal: 12,
