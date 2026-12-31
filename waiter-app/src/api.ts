@@ -307,8 +307,9 @@ export async function createDineInOrder(payload: CreateOrderPayload): Promise<Cr
 }
 
 export async function listActiveOrders(): Promise<Order[]> {
-  const orders = await request<Order[]>('/orders?days=1');
-  return Array.isArray(orders) ? orders : [];
+  const res = await request<Order[] | { items?: Order[] }>('/orders?days=1');
+  if (Array.isArray(res)) return res;
+  return Array.isArray(res?.items) ? res.items : [];
 }
 
 export async function markOrderReadyServed(orderId: string): Promise<Order> {
