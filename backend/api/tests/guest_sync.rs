@@ -65,6 +65,7 @@ async fn guest_ticket_reaches_the_till_once() -> Result<(), Box<dyn std::error::
             unit_price_paise: 900,
             notes: None,
         }],
+        idempotency_key: None,
     };
     let token = Uuid::new_v4().simple().to_string();
     let router = hotel_crm_api::sync::device::router(cloud.clone(), token.clone());

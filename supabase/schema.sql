@@ -1548,4 +1548,25 @@ CREATE INDEX IF NOT EXISTS idx_staff_push_tokens_staff
 
 INSERT INTO public._sqlx_migrations (version, description, success, checksum, execution_time) VALUES (10, 'waiter requests and push', true, decode('77dfd90a911b37d84781089faec9736f70ea36d40394d565d5589c96e2c4db02399967b45e6a75f33d209238650989f1', 'hex'), 0);
 
+-- 011_waiter_duty_and_idempotency.sql
+
+-- Phase 1: Waiter duty status & idempotency keys
+
+ALTER TABLE public.staff_members
+    ADD COLUMN IF NOT EXISTS is_on_duty BOOLEAN NOT NULL DEFAULT true;
+
+ALTER TABLE public.orders
+    ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_restaurant_idempotency
+    ON public.orders(restaurant_id, idempotency_key)
+    WHERE idempotency_key IS NOT NULL;
+
+ALTER TABLE public.service_requests
+    ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_service_requests_restaurant_idempotency
+    ON public.service_requests(restaurant_id, idempotency_key)
+    WHERE idempotency_key IS NOT NULL;
+
+INSERT INTO public._sqlx_migrations (version, description, success, checksum, execution_time) VALUES (11, 'waiter duty and idempotency', true, decode('4a89356cd6a8a236341de60af8025d1f85c37a7f4f2ac0c6fae0b3aede0fc7538b56e0cf6e724aeee2087ab79eff8e7f', 'hex'), 0);
+
 COMMIT;

@@ -49,6 +49,7 @@ async fn offline_cash_sale_survives_reconnect() -> Result<(), Box<dyn std::error
         &pool,
         restaurant,
         None,
+        None,
         CreateOrderRequest {
             id: None,
             order_type: "DINE_IN".into(),
@@ -68,6 +69,7 @@ async fn offline_cash_sale_survives_reconnect() -> Result<(), Box<dyn std::error
                 unit_price_paise: 1000,
                 notes: None,
             }],
+            idempotency_key: None,
         },
     )
     .await?;
@@ -173,6 +175,7 @@ async fn guest_checkout_uses_catalog_and_deduplicates_retries(
             unit_price_paise: 900,
             notes: None,
         }],
+        idempotency_key: None,
     };
     let key = Uuid::new_v4();
     let (first, second) = tokio::try_join!(

@@ -132,6 +132,8 @@ pub struct Order {
     pub notes: Option<String>,
     pub server_staff_id: Option<Uuid>,
     #[sqlx(default)]
+    pub assigned_waiter_id: Option<Uuid>,
+    #[sqlx(default)]
     pub seating_session_id: Option<Uuid>,
     #[sqlx(default)]
     pub is_split: Option<bool>,
@@ -193,6 +195,8 @@ pub struct CreateOrderRequest {
     pub discount_paise: Option<i64>,
     pub applied_coupon_code: Option<String>,
     pub seating_session_id: Option<Uuid>,
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

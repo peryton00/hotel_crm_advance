@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,13 +11,17 @@ import {
 } from 'react-native';
 import {
   claimTable,
+  listActiveOrders,
   listTables,
+  markOrderReadyServed,
+  Order,
   releaseTable,
   RestaurantTable,
   StaffUser,
   subscribeToEvents,
 } from '../api';
 import { colors, shared } from '../theme';
+import { formatOrderStatusLabel, formatPaise, isActiveUnpaidOrder } from '../utils';
 
 interface TablesScreenProps {
   user: StaffUser;
@@ -25,6 +30,7 @@ interface TablesScreenProps {
 
 export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
   const [tables, setTables] = useState<RestaurantTable[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -32,8 +38,9 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
 
   const fetchTables = useCallback(async () => {
     try {
-      const data = await listTables();
-      setTables(data);
+      const [tbls, allOrders] = await Promise.all([listTables(), listActiveOrders()]);
+      setTables(tbls);
+      setOrders(allOrders.filter(isActiveUnpaidOrder));
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load tables');
@@ -49,12 +56,21 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
       if (
         evt.event === 'TABLE_WAITER_ASSIGNED' ||
         evt.event === 'TABLE_STATUS_CHANGED' ||
-        evt.event === 'NEW_ORDER'
+        evt.event === 'NEW_ORDER' ||
+        evt.event === 'ORDER_CREATED' ||
+        evt.event === 'ORDER_UPDATED' ||
+        evt.event === 'ORDER_STATUS_CHANGED'
       ) {
         void fetchTables();
       }
     });
-    return unsub;
+    const appSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') void fetchTables();
+    });
+    return () => {
+      unsub();
+      appSub.remove();
+    };
   }, [fetchTables]);
 
   async function handleClaim(table: RestaurantTable) {
@@ -83,6 +99,30 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
     }
   }
 
+  async function handleMarkServed(orderId: string) {
+    setBusyId(orderId);
+    setError(null);
+    try {
+      await markOrderReadyServed(orderId);
+      await fetchTables();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not mark order served');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const ordersByTable = useMemo(() => {
+    const map = new Map<string, Order[]>();
+    for (const o of orders) {
+      if (!o.table_id) continue;
+      const list = map.get(o.table_id) || [];
+      list.push(o);
+      map.set(o.table_id, list);
+    }
+    return map;
+  }, [orders]);
+
   if (loading) {
     return (
       <View style={styles.center}>
@@ -94,14 +134,17 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
   const myTables = tables.filter((t) => t.assigned_waiter_id === user.id);
   const claimableTables = tables.filter(
     (t) =>
-      t.assigned_waiter_id !== user.id &&
       !t.assigned_waiter_id &&
-      t.status.toUpperCase() === 'OCCUPIED'
+      t.status.toUpperCase() === 'OCCUPIED' &&
+      (ordersByTable.get(t.id)?.length ?? 0) > 0
+  );
+  const lockedTables = tables.filter(
+    (t) => Boolean(t.assigned_waiter_id) && t.assigned_waiter_id !== user.id
   );
   const otherTables = tables.filter(
     (t) =>
-      t.assigned_waiter_id !== user.id &&
-      !( !t.assigned_waiter_id && t.status.toUpperCase() === 'OCCUPIED' )
+      !t.assigned_waiter_id &&
+      !(t.status.toUpperCase() === 'OCCUPIED' && (ordersByTable.get(t.id)?.length ?? 0) > 0)
   );
 
   return (
@@ -135,37 +178,103 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
         ) : (
           myTables.map((t) => {
             const busy = busyId === t.id;
+            const tableOrders = ordersByTable.get(t.id) || [];
             return (
-              <View key={t.id} style={[shared.card, styles.tableCard]}>
-                <View style={styles.tableInfo}>
-                  <Text style={styles.tableName}>Table {t.table_number}</Text>
-                  <Text style={styles.tableMeta}>
-                    {t.section} · {t.capacity} seats · {t.status.toUpperCase()}
-                  </Text>
+              <View key={t.id} style={[shared.card, styles.myTableCard]}>
+                <View style={styles.tableCard}>
+                  <View style={styles.tableInfo}>
+                    <Text style={styles.tableName}>Table {t.table_number}</Text>
+                    <Text style={styles.tableMeta}>
+                      {t.section} · {t.capacity} seats · {t.status.toUpperCase()}
+                    </Text>
+                  </View>
+                  <View style={styles.rowActions}>
+                    <Pressable
+                      onPress={() => onOrderForTable(t)}
+                      style={({ pressed }) => [
+                        styles.smallBtn,
+                        styles.orderBtn,
+                        pressed && shared.pressed,
+                      ]}
+                    >
+                      <Text style={styles.orderBtnText}>Order</Text>
+                    </Pressable>
+                    <Pressable
+                      disabled={busy}
+                      onPress={() => void handleRelease(t)}
+                      style={({ pressed }) => [
+                        styles.smallBtn,
+                        styles.releaseBtn,
+                        pressed && shared.pressed,
+                      ]}
+                    >
+                      <Text style={styles.releaseBtnText}>Release</Text>
+                    </Pressable>
+                  </View>
                 </View>
-                <View style={styles.rowActions}>
-                  <Pressable
-                    onPress={() => onOrderForTable(t)}
-                    style={({ pressed }) => [
-                      styles.smallBtn,
-                      styles.orderBtn,
-                      pressed && shared.pressed,
-                    ]}
-                  >
-                    <Text style={styles.orderBtnText}>Order</Text>
-                  </Pressable>
-                  <Pressable
-                    disabled={busy}
-                    onPress={() => void handleRelease(t)}
-                    style={({ pressed }) => [
-                      styles.smallBtn,
-                      styles.releaseBtn,
-                      pressed && shared.pressed,
-                    ]}
-                  >
-                    <Text style={styles.releaseBtnText}>Release</Text>
-                  </Pressable>
-                </View>
+
+                {tableOrders.map((ord) => {
+                  const statusLabel = formatOrderStatusLabel(ord.status);
+                  const isReady = ord.status.toUpperCase() === 'READY';
+                  const ordBusy = busyId === ord.id;
+                  return (
+                    <View
+                      key={ord.id}
+                      style={[styles.orderBox, isReady && styles.orderBoxReady]}
+                    >
+                      <View style={styles.orderTop}>
+                        <Text style={styles.orderNum}>#{ord.order_number}</Text>
+                        <View
+                          style={[
+                            styles.statusBadge,
+                            isReady && styles.statusBadgeReady,
+                            statusLabel === 'Started' && styles.statusBadgeStarted,
+                            statusLabel === 'Served' && styles.statusBadgeServed,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.statusBadgeText,
+                              isReady && { color: colors.success },
+                              statusLabel === 'Started' && { color: colors.warn },
+                            ]}
+                          >
+                            {statusLabel}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.orderItems}>
+                        {(ord.items || []).map((it) => (
+                          <Text key={it.id} style={styles.orderItemText}>
+                            {it.quantity}× {it.item_name}
+                          </Text>
+                        ))}
+                      </View>
+
+                      <View style={styles.orderBottom}>
+                        <Text style={[styles.orderTotal, shared.tabular]}>
+                          {formatPaise(ord.total_amount_paise)}
+                        </Text>
+                        {isReady ? (
+                          <Pressable
+                            disabled={ordBusy}
+                            onPress={() => void handleMarkServed(ord.id)}
+                            style={({ pressed }) => [
+                              styles.servedBtn,
+                              pressed && shared.pressed,
+                              ordBusy && { opacity: 0.6 },
+                            ]}
+                          >
+                            <Text style={styles.servedBtnText}>
+                              {ordBusy ? 'Updating...' : 'Mark Served'}
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    </View>
+                  );
+                })}
               </View>
             );
           })
@@ -174,21 +283,25 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>
-          Unassigned Active Tables ({claimableTables.length})
+          Available to Claim ({claimableTables.length})
         </Text>
         {claimableTables.length === 0 ? (
           <View style={[shared.card, styles.emptyCard]}>
-            <Text style={styles.emptyText}>No unassigned occupied tables right now.</Text>
+            <Text style={styles.emptyText}>
+              No unassigned tables with active orders right now.
+            </Text>
           </View>
         ) : (
           claimableTables.map((t) => {
             const busy = busyId === t.id;
+            const activeCount = ordersByTable.get(t.id)?.length ?? 0;
             return (
               <View key={t.id} style={[shared.card, styles.tableCard]}>
                 <View style={styles.tableInfo}>
                   <Text style={styles.tableName}>Table {t.table_number}</Text>
                   <Text style={styles.tableMeta}>
-                    {t.section} · {t.capacity} seats · Needs waiter
+                    {t.section} · {t.capacity} seats · {activeCount} active{' '}
+                    {activeCount === 1 ? 'order' : 'orders'}
                   </Text>
                 </View>
                 <Pressable
@@ -207,6 +320,27 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
           })
         )}
       </View>
+
+      {lockedTables.length > 0 ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>
+            Claimed by Other Waiters ({lockedTables.length})
+          </Text>
+          {lockedTables.map((t) => (
+            <View key={t.id} style={[shared.card, styles.tableCard, styles.lockedCard]}>
+              <View style={styles.tableInfo}>
+                <Text style={styles.tableName}>Table {t.table_number}</Text>
+                <Text style={styles.tableMeta}>
+                  {t.section} · Taken by {t.assigned_waiter_name || 'Waiter'}
+                </Text>
+              </View>
+              <View style={styles.lockedBadge}>
+                <Text style={styles.lockedBadgeText}>Locked</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {otherTables.length > 0 ? (
         <View style={styles.section}>
@@ -247,12 +381,67 @@ const styles = StyleSheet.create({
   },
   emptyCard: { paddingVertical: 18 },
   emptyText: { fontSize: 14, color: colors.muted, lineHeight: 20 },
+  myTableCard: { gap: 12 },
   tableCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
   },
+  orderBox: {
+    backgroundColor: colors.bg,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    gap: 8,
+  },
+  orderBoxReady: {
+    backgroundColor: colors.successBg,
+    borderColor: '#BBF7D0',
+  },
+  orderTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  orderNum: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  statusBadge: {
+    backgroundColor: colors.chipBg,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  statusBadgeReady: { backgroundColor: '#DCFCE7' },
+  statusBadgeStarted: { backgroundColor: colors.warnBg },
+  statusBadgeServed: { backgroundColor: colors.chipBg },
+  statusBadgeText: { fontSize: 12, fontWeight: '700', color: colors.ink },
+  orderItems: { gap: 2 },
+  orderItemText: { fontSize: 13, color: colors.ink },
+  orderBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 2,
+  },
+  orderTotal: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  servedBtn: {
+    minHeight: 38,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: colors.success,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  servedBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  lockedCard: { opacity: 0.72 },
+  lockedBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: colors.chipBg,
+  },
+  lockedBadgeText: { fontSize: 12, fontWeight: '700', color: colors.muted },
   tableInfo: { flex: 1, gap: 3 },
   tableName: { fontSize: 17, fontWeight: '700', color: colors.ink },
   tableMeta: { fontSize: 13, color: colors.muted },

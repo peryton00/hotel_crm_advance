@@ -149,7 +149,11 @@ pub fn create_router(state: AppState) -> Router {
             "/service-requests/:id/done",
             post(table_routes::done_service_request),
         )
-        .route("/staff/push-token", post(table_routes::register_push_token))
+        .route(
+            "/staff/push-token",
+            post(table_routes::register_push_token).delete(table_routes::delete_push_token),
+        )
+        .route("/staff/duty-status", post(table_routes::set_duty_status))
         // Billing & payments
         .route("/payments", post(billing_routes::record_payment))
         .route("/orders/:id/settle", post(billing_routes::settle_order))

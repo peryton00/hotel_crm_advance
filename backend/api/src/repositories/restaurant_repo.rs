@@ -109,8 +109,8 @@ impl RestaurantRepository {
         let staff = sqlx::query_as::<_, StaffMember>(
             r#"
             SELECT id, restaurant_id, auth_user_id, name, role, email, phone, is_active,
-                   shift, assigned_section, login_id, monthly_salary_paise, payroll_cycle_start_day,
-                   permissions, created_at, updated_at
+                   is_on_duty, shift, assigned_section, login_id, monthly_salary_paise,
+                   payroll_cycle_start_day, permissions, created_at, updated_at
             FROM staff_members
             WHERE restaurant_id = $1
             ORDER BY name ASC
@@ -131,8 +131,8 @@ impl RestaurantRepository {
         let staff = sqlx::query_as::<_, StaffMember>(
             r#"
             SELECT id, restaurant_id, auth_user_id, name, role, email, phone, is_active,
-                   shift, assigned_section, login_id, monthly_salary_paise, payroll_cycle_start_day,
-                   permissions, created_at, updated_at
+                   is_on_duty, shift, assigned_section, login_id, monthly_salary_paise,
+                   payroll_cycle_start_day, permissions, created_at, updated_at
             FROM staff_members
             WHERE id = $1 AND restaurant_id = $2
             "#,

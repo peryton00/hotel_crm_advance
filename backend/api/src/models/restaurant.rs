@@ -92,6 +92,9 @@ pub struct StaffMember {
     pub email: Option<String>,
     pub phone: Option<String>,
     pub is_active: bool,
+    #[sqlx(default)]
+    #[serde(default = "default_true")]
+    pub is_on_duty: bool,
     #[serde(default)]
     pub shift: Option<String>,
     #[serde(default)]
@@ -137,6 +140,8 @@ pub struct StaffPerformanceSummary {
     pub effective_working_days: f64,
     pub calculated_salary_paise: i64,
     pub orders_served_count: i64,
+    #[serde(default)]
+    pub tables_served_count: i64,
     pub orders_served_total_paise: i64,
     #[serde(default)]
     pub payroll_cycle_start_day: Option<i32>,
@@ -144,4 +149,8 @@ pub struct StaffPerformanceSummary {
     pub cycle_start_date: Option<String>,
     #[serde(default)]
     pub cycle_end_date: Option<String>,
+}
+
+fn default_true() -> bool {
+    true
 }

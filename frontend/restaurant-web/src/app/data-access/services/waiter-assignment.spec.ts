@@ -51,10 +51,23 @@ describe('waiter assignment & realtime sync', () => {
     expect(ok.success).toBe(true);
     expect(pos.orders()[0].assignedWaiterId).toBe('w-1');
     expect(pos.orders()[0].assignedWaiterName).toBe('Aarav');
+    expect(pos.orders()[0].serverStaffId).toBe('w-1');
+    expect(put).toHaveBeenCalledWith('/orders/ord-1/assign-waiter', { assigned_waiter_id: 'w-1' });
+    expect(put).toHaveBeenCalledWith('/orders/ord-1/server', { server_staff_id: 'w-1' });
 
     const sessions = groupOrdersIntoSessions(pos.orders());
     expect(sessions[0].assignedWaiterId).toBe('w-1');
     expect(sessions[0].assignedWaiterName).toBe('Aarav');
+  });
+
+  it('assignOrderServer keeps assignedWaiterId and serverStaffId synchronized', async () => {
+    const { pos, put } = fixture();
+    put.mockReturnValueOnce(of({ data: {} }));
+    const ok = await pos.assignOrderServer('ord-1', 'w-1');
+    expect(ok.success).toBe(true);
+    expect(pos.orders()[0].serverStaffId).toBe('w-1');
+    expect(pos.orders()[0].assignedWaiterId).toBe('w-1');
+    expect(pos.orders()[0].assignedWaiterName).toBe('Aarav');
   });
 
   it('handles TABLE_WAITER_ASSIGNED realtime event', () => {

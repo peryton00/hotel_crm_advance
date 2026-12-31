@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   Pressable,
   RefreshControl,
@@ -65,10 +66,14 @@ export function AlertsScreen({ onActiveCountChange }: AlertsScreenProps) {
     });
     const poll = setInterval(() => void fetchAlerts(), 8000);
     const ticker = setInterval(() => setNowMs(Date.now()), 1000);
+    const appSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') void fetchAlerts();
+    });
     return () => {
       unsub();
       clearInterval(poll);
       clearInterval(ticker);
+      appSub.remove();
     };
   }, [fetchAlerts]);
 

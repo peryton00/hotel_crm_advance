@@ -1450,13 +1450,48 @@ import { environment } from '../../../../environments/environment';
 
                 <!-- Waiter Assignment (Admin / Manager) -->
                 @if (canManageWaiters()) {
+                  @let waiterLocked = isTableWaiterLocked(tbl);
                   <div class="status-select-wrap">
-                    <label class="text-xs text-muted" [attr.for]="'waiter-' + tbl.id">
-                      <i class="ph ph-user-circle-check"></i> Assigned Waiter:
+                    <label
+                      class="text-xs text-muted"
+                      [attr.for]="'waiter-' + tbl.id"
+                      style="display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;"
+                    >
+                      <span>
+                        <i
+                          [class]="waiterLocked ? 'ph ph-lock-key' : 'ph ph-user-circle-check'"
+                        ></i>
+                        {{
+                          waiterLocked
+                            ? 'Claimed by ' + getAssignedWaiterName(tbl)
+                            : 'Assigned Waiter:'
+                        }}
+                      </span>
+                      @if (tbl.status === 'OCCUPIED' && tbl.assignedWaiterId) {
+                        <button
+                          type="button"
+                          class="btn-unlock-inline"
+                          (click)="toggleUnlockTableWaiter(tbl.id); $event.stopPropagation()"
+                          [title]="
+                            waiterLocked
+                              ? 'Unlock occupied table to reassign waiter'
+                              : 'Lock occupied table waiter assignment'
+                          "
+                        >
+                          <i [class]="waiterLocked ? 'ph ph-lock-open' : 'ph ph-lock-key'"></i>
+                          <span>{{ waiterLocked ? 'Unlock' : 'Lock' }}</span>
+                        </button>
+                      }
                     </label>
                     <select
                       [id]="'waiter-' + tbl.id"
                       class="form-select status-dropdown"
+                      [disabled]="waiterLocked"
+                      [title]="
+                        waiterLocked
+                          ? 'Table occupied & claimed by ' + getAssignedWaiterName(tbl)
+                          : 'Assign waiter to table'
+                      "
                       [ngModel]="tbl.assignedWaiterId || ''"
                       (ngModelChange)="onAssignTableWaiter(tbl.id, $event)"
                       (click)="$event.stopPropagation()"
@@ -1678,9 +1713,42 @@ import { environment } from '../../../../environments/environment';
                   }
                 </div>
                 @if (canManageWaiters()) {
+                  @let drawerWaiterLocked = isTableWaiterLocked(insTbl);
+                  @if (insTbl.status === 'OCCUPIED' && insTbl.assignedWaiterId) {
+                    <div
+                      style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;"
+                    >
+                      <span class="text-xs text-muted">
+                        <i [class]="drawerWaiterLocked ? 'ph ph-lock-key' : 'ph ph-lock-open'"></i>
+                        {{
+                          drawerWaiterLocked
+                            ? 'Table occupied & claimed by ' + getAssignedWaiterName(insTbl)
+                            : 'Unlocked for reassignment'
+                        }}
+                      </span>
+                      <button
+                        type="button"
+                        class="btn-unlock-inline"
+                        (click)="toggleUnlockTableWaiter(insTbl.id)"
+                        [title]="
+                          drawerWaiterLocked
+                            ? 'Unlock occupied table to reassign waiter'
+                            : 'Lock occupied table waiter assignment'
+                        "
+                      >
+                        {{ drawerWaiterLocked ? 'Unlock' : 'Lock' }}
+                      </button>
+                    </div>
+                  }
                   <select
                     id="drawerWaiterSelect"
                     class="form-select"
+                    [disabled]="drawerWaiterLocked"
+                    [title]="
+                      drawerWaiterLocked
+                        ? 'Table occupied & claimed by ' + getAssignedWaiterName(insTbl)
+                        : 'Assign waiter to table'
+                    "
                     [ngModel]="insTbl.assignedWaiterId || ''"
                     (ngModelChange)="onAssignTableWaiter(insTbl.id, $event)"
                   >
@@ -9987,6 +10055,25 @@ export class TableListComponent implements OnInit {
     this.toastService.success('Table staff assignment updated');
   }
 
+  readonly unlockedTableWaiterIds = signal<Set<string>>(new Set());
+
+  isTableWaiterLocked(tbl: Table): boolean {
+    return (
+      tbl.status === 'OCCUPIED' &&
+      !!tbl.assignedWaiterId &&
+      !this.unlockedTableWaiterIds().has(tbl.id)
+    );
+  }
+
+  toggleUnlockTableWaiter(tableId: string): void {
+    this.unlockedTableWaiterIds.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(tableId)) next.delete(tableId);
+      else next.add(tableId);
+      return next;
+    });
+  }
+
   getAssignedWaiterName(tbl: Table): string {
     if (tbl.assignedWaiterName) return tbl.assignedWaiterName;
     if (!tbl.assignedWaiterId) return '';
@@ -9994,12 +10081,25 @@ export class TableListComponent implements OnInit {
   }
 
   async onAssignTableWaiter(tableId: string, waiterIdStr: string): Promise<void> {
+    const tbl = this.tables().find((t) => t.id === tableId);
+    if (tbl && this.isTableWaiterLocked(tbl)) {
+      this.toastService.warning(
+        `Table occupied & claimed by ${this.getAssignedWaiterName(tbl)}. Unlock to reassign.`,
+      );
+      return;
+    }
     const waiterId = waiterIdStr && waiterIdStr.trim().length > 0 ? waiterIdStr.trim() : null;
     const res = await this.dataService.assignWaiterToTable(tableId, waiterId);
     if (!res.success) {
       this.toastService.error(res.error || 'Failed to update assigned waiter');
       return;
     }
+    this.unlockedTableWaiterIds.update((prev) => {
+      if (!prev.has(tableId)) return prev;
+      const next = new Set(prev);
+      next.delete(tableId);
+      return next;
+    });
     const curIns = this.selectedTableForInspector();
     if (curIns && curIns.id === tableId) {
       const updated = this.tables().find((t) => t.id === tableId);

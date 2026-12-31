@@ -17,15 +17,17 @@ import {
   MenuCategory,
   MenuItem,
   RestaurantTable,
+  StaffUser,
 } from '../api';
 import { colors, shared } from '../theme';
-import { formatPaise } from '../utils';
+import { filterOrderableTables, formatPaise, generateIdempotencyKey } from '../utils';
 
 interface OrderScreenProps {
+  user: StaffUser;
   preselectedTableId?: string | null;
 }
 
-export function OrderScreen({ preselectedTableId }: OrderScreenProps) {
+export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
   const [tables, setTables] = useState<RestaurantTable[]>([]);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [items, setItems] = useState<MenuItem[]>([]);
@@ -36,15 +38,25 @@ export function OrderScreen({ preselectedTableId }: OrderScreenProps) {
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({});
   const [orderNote, setOrderNote] = useState('');
+  const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  const orderableTables = useMemo(
+    () => filterOrderableTables(tables, user.id),
+    [tables, user.id]
+  );
+
   useEffect(() => {
-    if (preselectedTableId) {
+    if (preselectedTableId && orderableTables.some((t) => t.id === preselectedTableId)) {
       setSelectedTableId(preselectedTableId);
+    } else if (selectedTableId && !orderableTables.some((t) => t.id === selectedTableId)) {
+      setSelectedTableId(orderableTables[0]?.id ?? null);
+    } else if (!selectedTableId && orderableTables.length > 0) {
+      setSelectedTableId(orderableTables[0].id);
     }
-  }, [preselectedTableId]);
+  }, [preselectedTableId, orderableTables, selectedTableId]);
 
   const loadData = useCallback(async () => {
     try {
@@ -56,7 +68,10 @@ export function OrderScreen({ preselectedTableId }: OrderScreenProps) {
       setTables(tbls);
       setCategories(cats.filter((c) => c.is_active));
       setItems(menu.filter((m) => m.is_available));
-      setSelectedTableId((prev) => prev ?? tbls[0]?.id ?? null);
+      const allowed = filterOrderableTables(tbls, user.id);
+      setSelectedTableId((prev) =>
+        prev && allowed.some((t) => t.id === prev) ? prev : allowed[0]?.id ?? null
+      );
     } catch (err) {
       setBanner({
         type: 'err',
@@ -65,7 +80,7 @@ export function OrderScreen({ preselectedTableId }: OrderScreenProps) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user.id]);
 
   useEffect(() => {
     void loadData();
@@ -103,6 +118,7 @@ export function OrderScreen({ preselectedTableId }: OrderScreenProps) {
       }
       return { ...prev, [itemId]: next };
     });
+    setIdempotencyKey(generateIdempotencyKey());
   }
 
   async function handleSubmit() {
@@ -120,22 +136,28 @@ export function OrderScreen({ preselectedTableId }: OrderScreenProps) {
       }));
     if (selectedItems.length === 0) return;
 
-    const table = tables.find((t) => t.id === selectedTableId);
+    const table = orderableTables.find((t) => t.id === selectedTableId);
+    if (!table) {
+      setBanner({ type: 'err', text: 'Table is no longer available for ordering.' });
+      return;
+    }
     setSubmitting(true);
     setBanner(null);
     try {
       const created = await createDineInOrder({
         order_type: 'dine_in',
         table_id: selectedTableId,
-        seating_session_id: table?.current_seating_session_id ?? undefined,
+        seating_session_id: table.current_seating_session_id ?? undefined,
+        idempotency_key: idempotencyKey,
         items: selectedItems,
         notes: orderNote.trim() || undefined,
       });
       setCart({});
       setOrderNote('');
+      setIdempotencyKey(generateIdempotencyKey());
       setBanner({
         type: 'ok',
-        text: `Order #${created.order_number} sent for Table ${table?.table_number || ''}`,
+        text: `Order #${created.order_number} sent for Table ${table.table_number}`,
       });
     } catch (err) {
       setBanner({
@@ -163,24 +185,30 @@ export function OrderScreen({ preselectedTableId }: OrderScreenProps) {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chipRow}
         >
-          {tables.map((t) => {
-            const active = t.id === selectedTableId;
-            return (
-              <Pressable
-                key={t.id}
-                onPress={() => setSelectedTableId(t.id)}
-                style={({ pressed }) => [
-                  styles.chip,
-                  active && styles.chipActive,
-                  pressed && shared.pressed,
-                ]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  T{t.table_number}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {orderableTables.length === 0 ? (
+            <Text style={styles.noTablesText}>
+              No claimed or available tables to order for.
+            </Text>
+          ) : (
+            orderableTables.map((t) => {
+              const active = t.id === selectedTableId;
+              return (
+                <Pressable
+                  key={t.id}
+                  onPress={() => setSelectedTableId(t.id)}
+                  style={({ pressed }) => [
+                    styles.chip,
+                    active && styles.chipActive,
+                    pressed && shared.pressed,
+                  ]}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    T{t.table_number}
+                  </Text>
+                </Pressable>
+              );
+            })
+          )}
         </ScrollView>
 
         <TextInput
@@ -350,7 +378,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   controls: { padding: 16, paddingBottom: 8, gap: 10 },
-  chipRow: { gap: 8 },
+  chipRow: { gap: 8, alignItems: 'center' },
+  noTablesText: { fontSize: 13, color: colors.muted, paddingVertical: 10 },
   chip: {
     minHeight: 44,
     paddingHorizontal: 14,

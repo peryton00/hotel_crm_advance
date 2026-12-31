@@ -327,7 +327,12 @@ impl BillingRepository {
             let released_info = sqlx::query_as::<_, (Uuid, String)>(
                 r#"
                 UPDATE tables
-                SET status = 'AVAILABLE'::table_status, active_order_id = NULL, current_seating_session_id = NULL, updated_at = NOW()
+                SET status = 'AVAILABLE'::table_status,
+                    active_order_id = NULL,
+                    current_seating_session_id = NULL,
+                    assigned_waiter_id = NULL,
+                    assigned_staff_id = NULL,
+                    updated_at = NOW()
                 WHERE id = $1 AND restaurant_id = $2
                 RETURNING id, COALESCE(table_number, number)
                 "#,
@@ -335,6 +340,22 @@ impl BillingRepository {
             .bind(tbl_id)
             .bind(restaurant_id)
             .fetch_optional(&mut *tx)
+            .await?;
+
+            sqlx::query(
+                r#"
+                UPDATE service_requests
+                SET status = 'DONE', updated_at = NOW()
+                WHERE restaurant_id = $1
+                  AND table_id = $2
+                  AND status IN ('PENDING', 'ACKNOWLEDGED')
+                  AND ($3::text IS NULL OR seating_session_id IS NULL OR seating_session_id = $3)
+                "#,
+            )
+            .bind(restaurant_id)
+            .bind(tbl_id)
+            .bind(order.seating_session_id.map(|u| u.to_string()))
+            .execute(&mut *tx)
             .await?;
 
             if let Some((t_id, t_num)) = released_info {

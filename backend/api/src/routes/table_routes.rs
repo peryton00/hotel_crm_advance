@@ -1,4 +1,5 @@
 use axum::{
+    body::Bytes,
     extract::{Path, Query, State},
     response::IntoResponse,
     Json,
@@ -20,8 +21,9 @@ use crate::{
     },
     push::{
         dispatch_expo_push, normalize_customer_request_type, service_request_notification_copy,
-        AssignWaiterRequest, CreateServiceRequestPayload, ListServiceRequestsQuery,
-        RegisterPushTokenRequest, ServiceRequestRow,
+        AssignWaiterRequest, CreateServiceRequestPayload, DeletePushTokenRequest,
+        ListServiceRequestsQuery, RegisterPushTokenRequest, ServiceRequestRow,
+        SetDutyStatusRequest,
     },
     repositories::TableRepository,
 };
@@ -163,13 +165,60 @@ async fn resolve_table_waiter_pg(
         }
     }
     let section_waiter = sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM staff_members WHERE restaurant_id = $1 AND is_active = true AND UPPER(role) IN ('WAITER','CAPTAIN','STAFF') AND LOWER(COALESCE(assigned_section,'')) = LOWER($2) ORDER BY created_at ASC LIMIT 1",
+        r#"
+        SELECT sm.id
+        FROM staff_members sm
+        WHERE sm.restaurant_id = $1
+          AND sm.is_active = true
+          AND sm.is_on_duty = true
+          AND UPPER(sm.role) IN ('WAITER','CAPTAIN','STAFF')
+          AND LOWER(COALESCE(sm.assigned_section,'')) = LOWER($2)
+          AND NOT EXISTS (
+              SELECT 1 FROM staff_attendance sa
+              WHERE sa.restaurant_id = sm.restaurant_id
+                AND sa.staff_id = sm.id
+                AND sa.attendance_date = (NOW() AT TIME ZONE COALESCE((SELECT timezone FROM restaurants WHERE id = sm.restaurant_id), 'Asia/Kolkata'))::date
+                AND UPPER(sa.status) IN ('ABSENT', 'PAID_LEAVE')
+          )
+        ORDER BY sm.created_at ASC
+        LIMIT 1
+        "#,
     )
     .bind(restaurant_id)
     .bind(section)
     .fetch_optional(pool)
     .await?;
     Ok(section_waiter)
+}
+
+async fn fetch_staff_push_tokens_pg(
+    pool: &PgPool,
+    restaurant_id: Uuid,
+    staff_id: Uuid,
+) -> Vec<String> {
+    sqlx::query_scalar::<_, String>(
+        r#"
+        SELECT spt.push_token
+        FROM staff_push_tokens spt
+        JOIN staff_members sm ON sm.id = spt.staff_id AND sm.restaurant_id = spt.restaurant_id
+        WHERE spt.restaurant_id = $1
+          AND spt.staff_id = $2
+          AND sm.is_active = true
+          AND sm.is_on_duty = true
+          AND NOT EXISTS (
+              SELECT 1 FROM staff_attendance sa
+              WHERE sa.restaurant_id = sm.restaurant_id
+                AND sa.staff_id = sm.id
+                AND sa.attendance_date = (NOW() AT TIME ZONE COALESCE((SELECT timezone FROM restaurants WHERE id = sm.restaurant_id), 'Asia/Kolkata'))::date
+                AND UPPER(sa.status) IN ('ABSENT', 'PAID_LEAVE')
+          )
+        "#,
+    )
+    .bind(restaurant_id)
+    .bind(staff_id)
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default()
 }
 
 pub async fn assign_table_waiter(
@@ -265,8 +314,21 @@ pub async fn claim_table(
             "Table has no active seating session to claim".into(),
         ));
     }
+    let has_active_order: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM orders WHERE restaurant_id = $1 AND table_id = $2 AND seating_session_id::text = $3 AND UPPER(status) IN ('PENDING','CONFIRMED','ACCEPTED','PREPARING','IN_PREPARATION','READY','SERVED') AND UPPER(COALESCE(payment_status,'PENDING')) != 'PAID')",
+    )
+    .bind(tenant.restaurant_id)
+    .bind(table_id)
+    .bind(session_id.as_deref().unwrap_or(""))
+    .fetch_one(&pool)
+    .await?;
+    if !has_active_order {
+        return Err(AppError::BadRequest(
+            "Table has no active unpaid orders to claim".into(),
+        ));
+    }
     if let Some(held_by) = current_waiter {
-        if held_by != staff_id && !matches!(role_up.as_str(), "ADMIN" | "MANAGER" | "CAPTAIN") {
+        if held_by != staff_id {
             return Err(AppError::Conflict(
                 "Table is already claimed by another waiter".into(),
             ));
@@ -347,6 +409,33 @@ pub async fn release_table(
     .await?;
     let (session_id, current_waiter, table_number) =
         existing.ok_or_else(|| AppError::NotFound("Table not found".into()))?;
+
+    if current_waiter.is_none() {
+        let table = sqlx::query_as::<_, RestaurantTable>(
+            r#"
+            SELECT id, restaurant_id,
+                   COALESCE(table_number, number) AS table_number,
+                   capacity, section,
+                   status::text AS status,
+                   COALESCE(qr_code_identifier, qr_token) AS qr_code_identifier,
+                   active_order_id, assigned_staff_id, assigned_waiter_id,
+                   ordering_enabled,
+                   CASE
+                       WHEN current_seating_session_id::text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                       THEN current_seating_session_id::uuid
+                       ELSE NULL
+                   END AS current_seating_session_id,
+                   created_at, updated_at
+            FROM tables
+            WHERE restaurant_id = $1 AND id = $2
+            "#,
+        )
+        .bind(tenant.restaurant_id)
+        .bind(table_id)
+        .fetch_one(&pool)
+        .await?;
+        return Ok(Json(ApiResponse::success(table)));
+    }
 
     if let Some(held_by) = current_waiter {
         if held_by != staff_id && !matches!(role_up.as_str(), "ADMIN" | "MANAGER" | "CAPTAIN") {
@@ -429,6 +518,32 @@ pub async fn public_service_request(
     let (table_id, restaurant_id, table_number, section, session_id, table_waiter, table_staff) =
         table_row.ok_or_else(|| AppError::NotFound("Table not found".into()))?;
 
+    let idem_key = req
+        .idempotency_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    if let Some(key) = idem_key {
+        if let Some(existing) = sqlx::query_as::<_, ServiceRequestRow>(
+            r#"
+            SELECT sr.id, sr.restaurant_id, sr.table_id, sr.seating_session_id, sr.assigned_waiter_id,
+                   sr.request_type, sr.note, sr.status, sr.acknowledged_by, sr.created_at, sr.updated_at,
+                   COALESCE(t.table_number, t.number) AS table_number
+            FROM service_requests sr
+            JOIN tables t ON t.id = sr.table_id
+            WHERE sr.restaurant_id = $1 AND sr.idempotency_key = $2
+            LIMIT 1
+            "#,
+        )
+        .bind(restaurant_id)
+        .bind(key)
+        .fetch_optional(&pool)
+        .await?
+        {
+            return Ok(Json(ApiResponse::success(existing)));
+        }
+    }
+
     let recent_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM service_requests WHERE table_id = $1 AND request_type != 'ORDER_READY' AND created_at > NOW() - INTERVAL '30 seconds'",
     )
@@ -455,9 +570,9 @@ pub async fn public_service_request(
     let mut created = sqlx::query_as::<_, ServiceRequestRow>(
         r#"
         INSERT INTO service_requests (
-            restaurant_id, table_id, seating_session_id, assigned_waiter_id, request_type, note, status
+            restaurant_id, table_id, seating_session_id, assigned_waiter_id, request_type, note, status, idempotency_key
         )
-        VALUES ($1, $2, $3, $4, $5, $6, 'PENDING')
+        VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', $7)
         RETURNING id, restaurant_id, table_id, seating_session_id, assigned_waiter_id,
                   request_type, note, status, acknowledged_by, created_at, updated_at,
                   NULL::text AS table_number
@@ -469,6 +584,7 @@ pub async fn public_service_request(
     .bind(waiter_id)
     .bind(request_type)
     .bind(note)
+    .bind(idem_key)
     .fetch_one(&pool)
     .await?;
     created.table_number = Some(table_number.clone());
@@ -476,14 +592,7 @@ pub async fn public_service_request(
     crate::ws::broadcast_service_request_created(&created);
 
     if let Some(wid) = waiter_id {
-        let tokens = sqlx::query_scalar::<_, String>(
-            "SELECT push_token FROM staff_push_tokens WHERE restaurant_id = $1 AND staff_id = $2",
-        )
-        .bind(restaurant_id)
-        .bind(wid)
-        .fetch_all(&pool)
-        .await
-        .unwrap_or_default();
+        let tokens = fetch_staff_push_tokens_pg(&pool, restaurant_id, wid).await;
         if !tokens.is_empty() {
             let (title, body) =
                 service_request_notification_copy(request_type, &table_number, note);
@@ -550,7 +659,7 @@ pub async fn ack_service_request(
     let staff_id = resolve_pg_staff_id(&pool, tenant.restaurant_id, tenant.user.user_id)
         .await?
         .unwrap_or(tenant.user.user_id);
-    let updated = sqlx::query_as::<_, ServiceRequestRow>(
+    if let Some(updated) = sqlx::query_as::<_, ServiceRequestRow>(
         r#"
         UPDATE service_requests
         SET status = 'ACKNOWLEDGED', acknowledged_by = $3, updated_at = NOW()
@@ -565,12 +674,33 @@ pub async fn ack_service_request(
     .bind(staff_id)
     .fetch_optional(&pool)
     .await?
-    .ok_or_else(|| {
-        AppError::BadRequest("Service request not found or already acknowledged".into())
-    })?;
+    {
+        crate::ws::broadcast_service_request_updated(&updated);
+        return Ok(Json(ApiResponse::success(updated)));
+    }
 
-    crate::ws::broadcast_service_request_updated(&updated);
-    Ok(Json(ApiResponse::success(updated)))
+    let existing = sqlx::query_as::<_, ServiceRequestRow>(
+        r#"
+        SELECT id, restaurant_id, table_id, seating_session_id, assigned_waiter_id,
+               request_type, note, status, acknowledged_by, created_at, updated_at,
+               NULL::text AS table_number
+        FROM service_requests
+        WHERE restaurant_id = $1 AND id = $2
+        "#,
+    )
+    .bind(tenant.restaurant_id)
+    .bind(id)
+    .fetch_optional(&pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Service request not found".into()))?;
+
+    if existing.status == "ACKNOWLEDGED" && existing.acknowledged_by == Some(staff_id) {
+        return Ok(Json(ApiResponse::success(existing)));
+    }
+
+    Err(AppError::BadRequest(
+        "Service request already acknowledged or done".into(),
+    ))
 }
 
 pub async fn done_service_request(
@@ -581,6 +711,7 @@ pub async fn done_service_request(
     let staff_id = resolve_pg_staff_id(&pool, tenant.restaurant_id, tenant.user.user_id)
         .await?
         .unwrap_or(tenant.user.user_id);
+    let mut tx = pool.begin().await?;
     let updated = sqlx::query_as::<_, ServiceRequestRow>(
         r#"
         UPDATE service_requests
@@ -594,12 +725,121 @@ pub async fn done_service_request(
     .bind(tenant.restaurant_id)
     .bind(id)
     .bind(staff_id)
-    .fetch_optional(&pool)
-    .await?
-    .ok_or_else(|| AppError::BadRequest("Service request not found or already done".into()))?;
+    .fetch_optional(&mut *tx)
+    .await?;
 
+    let Some(updated) = updated else {
+        let existing = sqlx::query_as::<_, ServiceRequestRow>(
+            r#"
+            SELECT id, restaurant_id, table_id, seating_session_id, assigned_waiter_id,
+                   request_type, note, status, acknowledged_by, created_at, updated_at,
+                   NULL::text AS table_number
+            FROM service_requests
+            WHERE restaurant_id = $1 AND id = $2
+            "#,
+        )
+        .bind(tenant.restaurant_id)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Service request not found".into()))?;
+        tx.commit().await?;
+        return Ok(Json(ApiResponse::success(existing)));
+    };
+
+    let mut served_order_ids: Vec<Uuid> = Vec::new();
+    if updated.request_type == "ORDER_READY" {
+        let order_number = updated
+            .note
+            .as_deref()
+            .and_then(|n| n.strip_prefix("Order "))
+            .and_then(|rest| rest.split_whitespace().next())
+            .filter(|num| !num.is_empty());
+        served_order_ids = if let Some(ord_num) = order_number {
+            sqlx::query_scalar::<_, Uuid>(
+                "UPDATE orders SET status = 'served', updated_at = NOW() WHERE restaurant_id = $1 AND order_number = $2 AND LOWER(status) = 'ready' RETURNING id",
+            )
+            .bind(tenant.restaurant_id)
+            .bind(ord_num)
+            .fetch_all(&mut *tx)
+            .await?
+        } else {
+            sqlx::query_scalar::<_, Uuid>(
+                "UPDATE orders SET status = 'served', updated_at = NOW() WHERE restaurant_id = $1 AND table_id = $2 AND ($3::text IS NULL OR seating_session_id::text = $3) AND LOWER(status) = 'ready' RETURNING id",
+            )
+            .bind(tenant.restaurant_id)
+            .bind(updated.table_id)
+            .bind(updated.seating_session_id.as_deref())
+            .fetch_all(&mut *tx)
+            .await?
+        };
+    }
+
+    tx.commit().await?;
     crate::ws::broadcast_service_request_updated(&updated);
+    for oid in served_order_ids {
+        crate::ws::broadcast_order_status(oid, Some(updated.table_id), None, "SERVED", None);
+    }
     Ok(Json(ApiResponse::success(updated)))
+}
+
+pub async fn set_duty_status(
+    State(pool): State<PgPool>,
+    tenant: TenantContext,
+    Json(req): Json<SetDutyStatusRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    let staff_id = resolve_pg_staff_id(&pool, tenant.restaurant_id, tenant.user.user_id)
+        .await?
+        .unwrap_or(tenant.user.user_id);
+    sqlx::query(
+        "UPDATE staff_members SET is_on_duty = $3, updated_at = NOW() WHERE restaurant_id = $1 AND id = $2",
+    )
+    .bind(tenant.restaurant_id)
+    .bind(staff_id)
+    .bind(req.is_on_duty)
+    .execute(&pool)
+    .await?;
+
+    Ok(Json(ApiResponse::success(json!({
+        "staff_id": staff_id,
+        "is_on_duty": req.is_on_duty,
+    }))))
+}
+
+pub async fn delete_push_token(
+    State(pool): State<PgPool>,
+    tenant: TenantContext,
+    body: Bytes,
+) -> Result<impl IntoResponse, AppError> {
+    let staff_id = resolve_pg_staff_id(&pool, tenant.restaurant_id, tenant.user.user_id)
+        .await?
+        .unwrap_or(tenant.user.user_id);
+    let parsed = serde_json::from_slice::<DeletePushTokenRequest>(&body).ok();
+    let token = parsed
+        .as_ref()
+        .and_then(|p| p.push_token.as_deref())
+        .map(str::trim)
+        .filter(|t| !t.is_empty());
+    let res = if let Some(tok) = token {
+        sqlx::query(
+            "DELETE FROM staff_push_tokens WHERE restaurant_id = $1 AND staff_id = $2 AND push_token = $3",
+        )
+        .bind(tenant.restaurant_id)
+        .bind(staff_id)
+        .bind(tok)
+        .execute(&pool)
+        .await?
+    } else {
+        sqlx::query("DELETE FROM staff_push_tokens WHERE restaurant_id = $1 AND staff_id = $2")
+            .bind(tenant.restaurant_id)
+            .bind(staff_id)
+            .execute(&pool)
+            .await?
+    };
+
+    Ok(Json(ApiResponse::success(json!({
+        "deleted": res.rows_affected(),
+    }))))
 }
 
 pub async fn register_push_token(
@@ -670,21 +910,36 @@ pub async fn create_order_ready_alert_pg(
         .seating_session_id
         .map(|u| u.to_string())
         .or(table_session);
-    let waiter_id = match resolve_table_waiter_pg(
-        pool,
-        restaurant_id,
-        table_id,
-        session_id.as_deref(),
-        table_waiter,
-        table_staff,
-        &section,
-    )
-    .await
-    .ok()
-    .flatten()
-    {
+    let server_floor_waiter = match order.server_staff_id {
+        Some(sid) => sqlx::query_scalar::<_, Uuid>(
+            "SELECT id FROM staff_members WHERE id = $1 AND restaurant_id = $2 AND is_active = true AND UPPER(role) IN ('WAITER','CAPTAIN','STAFF')",
+        )
+        .bind(sid)
+        .bind(restaurant_id)
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten(),
+        None => None,
+    };
+    let waiter_id = order
+        .assigned_waiter_id
+        .or(server_floor_waiter)
+        .or(table_waiter);
+    let waiter_id = match waiter_id {
         Some(w) => Some(w),
-        None => order.server_staff_id,
+        None => resolve_table_waiter_pg(
+            pool,
+            restaurant_id,
+            table_id,
+            session_id.as_deref(),
+            table_waiter,
+            table_staff,
+            &section,
+        )
+        .await
+        .ok()
+        .flatten(),
     };
     let Some(wid) = waiter_id else {
         return;
@@ -715,14 +970,7 @@ pub async fn create_order_ready_alert_pg(
     created.table_number = Some(table_number.clone());
     crate::ws::broadcast_service_request_created(&created);
 
-    let tokens = sqlx::query_scalar::<_, String>(
-        "SELECT push_token FROM staff_push_tokens WHERE restaurant_id = $1 AND staff_id = $2",
-    )
-    .bind(restaurant_id)
-    .bind(wid)
-    .fetch_all(pool)
-    .await
-    .unwrap_or_default();
+    let tokens = fetch_staff_push_tokens_pg(pool, restaurant_id, wid).await;
     if !tokens.is_empty() {
         let (title, body) =
             service_request_notification_copy("ORDER_READY", &table_number, Some(&note));

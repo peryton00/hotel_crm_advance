@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import {
   DEFAULT_API_BASE_URL,
+  filterOrderableTables,
   formatElapsed,
   formatLocalLanUrl,
+  formatOrderStatusLabel,
   formatPaise,
+  generateIdempotencyKey,
+  isActiveUnpaidOrder,
   isFloorRole,
   isUrgentAlert,
   normalizeBaseUrl,
@@ -43,5 +47,35 @@ assert.equal(isUrgentAlert('2026-12-31T00:00:29Z', now), true);  // 91s -> urgen
 assert.equal(formatElapsed(95), '01:35');
 assert.equal(formatPaise(24500), '₹245');
 assert.equal(formatPaise(24550), '₹245.50');
+
+// Phase 4 helpers: idempotency key, active unpaid orders, status labels, strict table filtering
+const key1 = generateIdempotencyKey();
+const key2 = generateIdempotencyKey();
+assert.match(key1, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+assert.notEqual(key1, key2);
+
+assert.equal(isActiveUnpaidOrder({ status: 'READY', payment_status: 'UNPAID' }), true);
+assert.equal(isActiveUnpaidOrder({ status: 'SERVED', payment_status: 'PENDING' }), true);
+assert.equal(isActiveUnpaidOrder({ status: 'SERVED', payment_status: 'PAID' }), false);
+assert.equal(isActiveUnpaidOrder({ status: 'CANCELLED', payment_status: 'UNPAID' }), false);
+
+assert.equal(formatOrderStatusLabel('NEW'), 'New');
+assert.equal(formatOrderStatusLabel('PREPARING'), 'Started');
+assert.equal(formatOrderStatusLabel('READY'), 'Ready');
+assert.equal(formatOrderStatusLabel('SERVED'), 'Served');
+
+const orderable = filterOrderableTables(
+  [
+    { id: '1', assigned_waiter_id: 'u1', status: 'OCCUPIED' },
+    { id: '2', assigned_waiter_id: 'u2', status: 'OCCUPIED' },
+    { id: '3', assigned_waiter_id: null, status: 'OCCUPIED' },
+    { id: '4', assigned_waiter_id: null, status: 'AVAILABLE' },
+  ],
+  'u1'
+);
+assert.deepEqual(
+  orderable.map((t) => t.id),
+  ['1', '4']
+);
 
 console.log('waiter-app utils check passed');

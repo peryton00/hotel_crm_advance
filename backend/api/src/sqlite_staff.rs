@@ -121,7 +121,7 @@ async fn login(
     }
     check_login_throttle("sqlite", identifier)?;
 
-    let row = sqlx::query("SELECT id,restaurant_id,name,email,role,permissions,pin_hash FROM users WHERE is_active=1 AND (login_id=? OR email=? COLLATE NOCASE) LIMIT 1")
+    let row = sqlx::query("SELECT id,restaurant_id,name,email,role,permissions,pin_hash,is_on_duty FROM users WHERE is_active=1 AND (login_id=? OR email=? COLLATE NOCASE) LIMIT 1")
         .bind(identifier).bind(identifier).fetch_optional(&state.pool).await?;
     let Some(row) = row else {
         record_login_failure("sqlite", identifier);
@@ -191,8 +191,9 @@ async fn login(
         &jsonwebtoken::EncodingKey::from_secret(state.secret.as_bytes()),
     )
     .map_err(|e| AppError::Internal(e.to_string()))?;
+    let is_on_duty: i64 = row.get("is_on_duty");
     Ok(Json(
-        json!({"success":true,"data":{"token":token,"user":{"id":id,"name":name,"role":role,"email":row.get::<String,_>("email"),"restaurant_id":rid,"permissions":serde_json::from_str::<Vec<String>>(row.get("permissions")).unwrap_or_default()}}}),
+        json!({"success":true,"data":{"token":token,"user":{"id":id,"name":name,"role":role,"email":row.get::<String,_>("email"),"restaurant_id":rid,"is_on_duty":is_on_duty != 0,"permissions":serde_json::from_str::<Vec<String>>(row.get("permissions")).unwrap_or_default()}}}),
     ))
 }
 
@@ -275,8 +276,13 @@ pub(super) async fn authorize(
 
 async fn me(State(state): State<StaffState>, headers: HeaderMap) -> Result<Json<Value>, AppError> {
     let (id, email, role, _) = identity(&state, &headers).await?;
+    let is_on_duty: i64 = sqlx::query_scalar("SELECT is_on_duty FROM users WHERE id=?")
+        .bind(&id)
+        .fetch_optional(&state.pool)
+        .await?
+        .unwrap_or(1);
     Ok(Json(
-        json!({"success":true,"data":{"user_id":id,"email":email,"role":role}}),
+        json!({"success":true,"data":{"user_id":id,"email":email,"role":role,"is_on_duty":is_on_duty != 0}}),
     ))
 }
 

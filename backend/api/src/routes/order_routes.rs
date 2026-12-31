@@ -48,11 +48,51 @@ pub async fn create_order(
     tenant: TenantContext,
     Json(req): Json<CreateOrderRequest>,
 ) -> Result<impl IntoResponse, AppError> {
-    let order =
-        OrderRepository::create_order(&pool, tenant.restaurant_id, Some(tenant.user.user_id), req)
-            .await?;
+    let is_floor_waiter = matches!(
+        tenant.staff_role.to_uppercase().as_str(),
+        "WAITER" | "CAPTAIN" | "STAFF"
+    );
+    let order = OrderRepository::create_order(
+        &pool,
+        tenant.restaurant_id,
+        Some(tenant.user.user_id),
+        Some(tenant.staff_role.as_str()),
+        req,
+    )
+    .await?;
 
     crate::ws::broadcast_new_order(&order);
+    if is_floor_waiter {
+        if let Some(table_id) = order.order.table_id {
+            let t_num = sqlx::query_scalar::<_, String>(
+                "SELECT COALESCE(table_number, number) FROM tables WHERE id = $1 AND restaurant_id = $2",
+            )
+            .bind(table_id)
+            .bind(tenant.restaurant_id)
+            .fetch_optional(&pool)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+            crate::ws::broadcast_table_status(
+                table_id,
+                &t_num,
+                "OCCUPIED",
+                true,
+                order.order.seating_session_id,
+            );
+            crate::ws::broadcast_table_waiter_assigned(
+                table_id,
+                &t_num,
+                order
+                    .order
+                    .seating_session_id
+                    .map(|u| u.to_string())
+                    .as_deref(),
+                order.order.assigned_waiter_id,
+            );
+        }
+    }
 
     Ok(Json(ApiResponse::success(order)))
 }

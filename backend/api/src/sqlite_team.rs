@@ -279,12 +279,12 @@ async fn performance(
         let start = (first + offset).to_string();
         let end = (following + offset - chrono::Duration::days(1)).to_string();
         let (present,half,absent,leave):(i64,i64,i64,i64)=sqlx::query_as("SELECT count(*) FILTER(WHERE status='PRESENT'),count(*) FILTER(WHERE status='HALF_DAY'),count(*) FILTER(WHERE status='ABSENT'),count(*) FILTER(WHERE status='PAID_LEAVE') FROM staff_attendance WHERE restaurant_id=? AND staff_id=? AND attendance_date BETWEEN ? AND ?").bind(&rid).bind(member["staff_id"].as_str()).bind(&start).bind(&end).fetch_one(&mut *tx).await?;
-        let (count,total):(i64,i64)=sqlx::query_as("SELECT count(*),coalesce(sum(total_amount_paise),0) FROM orders WHERE restaurant_id=? AND server_staff_id=? AND status!='CANCELLED' AND date(created_at,'+330 minutes') BETWEEN ? AND ?").bind(&rid).bind(member["staff_id"].as_str()).bind(&start).bind(&end).fetch_one(&mut *tx).await?;
+        let (count,total,tables_count):(i64,i64,i64)=sqlx::query_as("SELECT count(*),coalesce(sum(total_amount_paise),0),count(DISTINCT NULLIF(seating_session_id,'')) FROM orders WHERE restaurant_id=? AND COALESCE(assigned_waiter_id,server_staff_id)=? AND UPPER(payment_status)='PAID' AND UPPER(status)!='CANCELLED' AND date(created_at,'+330 minutes') BETWEEN ? AND ?").bind(&rid).bind(member["staff_id"].as_str()).bind(&start).bind(&end).fetch_one(&mut *tx).await?;
         let worked = (present + leave) as f64 + half as f64 / 2.;
         let salary = (member["monthly_salary_paise"].as_i64().unwrap_or(0) as f64 * worked
             / days as f64)
             .round() as i64;
-        let fields = json!({"cycle_start_date":start,"cycle_end_date":end,"total_days_in_month":days,"present_days":worked,"half_days":half,"absent_days":absent,"leave_days":leave,"effective_working_days":worked,"calculated_salary_paise":salary,"orders_served_count":count,"orders_served_total_paise":total});
+        let fields = json!({"cycle_start_date":start,"cycle_end_date":end,"total_days_in_month":days,"present_days":worked,"half_days":half,"absent_days":absent,"leave_days":leave,"effective_working_days":worked,"calculated_salary_paise":salary,"orders_served_count":count,"tables_served_count":tables_count,"orders_served_total_paise":total});
         if let (Some(target), Value::Object(fields)) = (member.as_object_mut(), fields) {
             target.extend(fields);
         }

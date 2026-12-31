@@ -472,40 +472,12 @@ export type { OrderSessionGroup } from '../../../core/models/order-session';
                   </div>
 
                   <div class="server-inline-picker" [class.server-bar-locked]="session.isAllPaid">
-                    @if (canManageWaiters()) {
-                      <div class="waiter-select-pill" title="Assigned Waiter">
-                        <i class="ph ph-user-circle-check"></i>
-                        <select
-                          class="server-select-clean"
-                          [class.is-unassigned]="!session.assignedWaiterId"
-                          [ngModel]="session.assignedWaiterId || ''"
-                          (ngModelChange)="onAssignOrderWaiter(session.primaryOrder, $event)"
-                          (click)="$event.stopPropagation()"
-                          aria-label="Assign waiter to order"
-                        >
-                          <option value="">Waiter...</option>
-                          @for (w of waiterStaffMembers(); track w.id) {
-                            <option [value]="w.id">{{ w.name }} ({{ w.role }})</option>
-                          }
-                        </select>
-                        <i class="ph ph-caret-down pill-caret"></i>
-                      </div>
-                    } @else if (session.assignedWaiterId) {
-                      <span class="waiter-badge-pill" title="Assigned Waiter">
-                        <i class="ph ph-user-circle-check"></i>
-                        <span>{{
-                          getAssignedWaiterName(
-                            session.assignedWaiterId,
-                            session.assignedWaiterName
-                          )
-                        }}</span>
-                      </span>
-                    }
+                    @let assignedFloorId = session.serverStaffId || session.assignedWaiterId || '';
                     @if (session.isAllPaid) {
                       <div class="server-completed-pill" title="Serving Staff">
                         <i class="ph ph-lock-key"></i>
                         <span class="truncate">{{
-                          getServerStaffName(session.serverStaffId) || 'Staff'
+                          getServerStaffName(assignedFloorId) || 'Staff'
                         }}</span>
                         <button
                           type="button"
@@ -524,19 +496,20 @@ export type { OrderSessionGroup } from '../../../core/models/order-session';
                         <i class="ph ph-user-check"></i>
                         <select
                           class="server-select-clean"
-                          [class.is-unassigned]="!session.serverStaffId"
-                          [ngModel]="session.serverStaffId || ''"
+                          [class.is-unassigned]="!assignedFloorId"
+                          [ngModel]="assignedFloorId"
                           (ngModelChange)="onAssignOrderServer(session.primaryOrder, $event)"
                           (click)="$event.stopPropagation()"
-                          title="Assign staff handling this dining session"
+                          title="Assign floor staff handling this dining session"
+                          aria-label="Assign floor staff to order"
                         >
-                          <option value="">Server...</option>
-                          @for (s of staffMembers(); track s.id) {
-                            <option [value]="s.id">{{ s.name }} ({{ s.role }})</option>
+                          <option value="">Assign staff...</option>
+                          @for (w of waiterStaffMembers(); track w.id) {
+                            <option [value]="w.id">{{ w.name }} ({{ w.role }})</option>
                           }
-                          @if (session.serverStaffId && !isStaffInList(session.serverStaffId)) {
-                            <option [value]="session.serverStaffId">
-                              {{ session.serverStaffId }}
+                          @if (assignedFloorId && !isFloorStaffInList(assignedFloorId)) {
+                            <option [value]="assignedFloorId">
+                              {{ getServerStaffName(assignedFloorId) }}
                             </option>
                           }
                         </select>
@@ -948,20 +921,21 @@ export type { OrderSessionGroup } from '../../../core/models/order-session';
                       </button>
                     </div>
                   } @else {
+                    @let sideFloorId = sideOrd.serverStaffId || sideOrd.assignedWaiterId || '';
                     <div class="drawer-server-select-wrap">
                       <select
                         class="form-select form-select-xs"
-                        [ngModel]="sideOrd.serverStaffId || ''"
+                        [ngModel]="sideFloorId"
                         (ngModelChange)="onAssignOrderServer(sideOrd, $event)"
-                        title="Assign staff handling this order"
+                        title="Assign floor staff handling this order"
                       >
                         <option value="">Unassigned</option>
-                        @for (s of staffMembers(); track s.id) {
-                          <option [value]="s.id">{{ s.name }} ({{ s.role }})</option>
+                        @for (w of waiterStaffMembers(); track w.id) {
+                          <option [value]="w.id">{{ w.name }} ({{ w.role }})</option>
                         }
-                        @if (sideOrd.serverStaffId && !isStaffInList(sideOrd.serverStaffId)) {
-                          <option [value]="sideOrd.serverStaffId">
-                            {{ sideOrd.serverStaffId }}
+                        @if (sideFloorId && !isFloorStaffInList(sideFloorId)) {
+                          <option [value]="sideFloorId">
+                            {{ getServerStaffName(sideFloorId) }}
                           </option>
                         }
                       </select>
@@ -5034,20 +5008,6 @@ export type { OrderSessionGroup } from '../../../core/models/order-session';
           display: inline-flex;
           align-items: center;
           gap: 6px;
-
-          .waiter-select-pill,
-          .waiter-badge-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            font-size: 0.7rem;
-            font-weight: 600;
-            color: #1d4ed8;
-            background: rgba(59, 130, 246, 0.1);
-            border: 1px solid rgba(59, 130, 246, 0.22);
-            border-radius: 999px;
-            padding: 2px 6px 2px 8px;
-          }
 
           .server-select-pill,
           .server-completed-pill {
@@ -9631,6 +9591,11 @@ export class OrderQueueComponent {
     return this.staffMembers().some((s) => s.id === staffId);
   }
 
+  isFloorStaffInList(staffId: string | undefined): boolean {
+    if (!staffId) return true;
+    return this.waiterStaffMembers().some((s) => s.id === staffId);
+  }
+
   getServerStaffName(staffId: string | undefined): string {
     if (!staffId) return '';
     const staff = this.staffMembers().find((s) => s.id === staffId);
@@ -9665,6 +9630,9 @@ export class OrderQueueComponent {
     );
 
     if (res.success) {
+      if (this.canManageWaiters()) {
+        await this.dataService.assignWaiterToOrder(ord.id, newStaffId ? newStaffId : null);
+      }
       const staffName = this.getServerStaffName(newStaffId) || 'Unassigned';
       this.toastService.success(
         `Serving staff for completed order ${ord.orderNumber} updated to ${staffName} (Admin Authorized)`,
@@ -9688,7 +9656,7 @@ export class OrderQueueComponent {
       this.promptChangeCompletedServer(ord);
       return;
     }
-    const staffId = staffIdStr && staffIdStr.trim().length > 0 ? staffIdStr : null;
+    const staffId = staffIdStr && staffIdStr.trim().length > 0 ? staffIdStr.trim() : null;
     const sessionOrders = this.getSessionOrders(ord);
     for (const s of sessionOrders) {
       const result = await this.dataService.assignOrderServer(s.id, staffId);
@@ -9696,31 +9664,15 @@ export class OrderQueueComponent {
         this.toastService.error(result.error || 'Server assignment failed.');
         return;
       }
-    }
-    this.toastService.success(`Server assigned for Table ${ord.tableNumber || ord.orderNumber}`);
-  }
-
-  getAssignedWaiterName(waiterId: string | undefined, fallbackName?: string): string {
-    if (fallbackName) return fallbackName;
-    if (!waiterId) return '';
-    return this.staffMembers().find((s) => s.id === waiterId)?.name || 'Assigned';
-  }
-
-  async onAssignOrderWaiter(ord: Order, waiterIdStr: string): Promise<void> {
-    const waiterId = waiterIdStr && waiterIdStr.trim().length > 0 ? waiterIdStr.trim() : null;
-    const sessionOrders = this.getSessionOrders(ord);
-    for (const s of sessionOrders) {
-      const result = await this.dataService.assignWaiterToOrder(s.id, waiterId);
-      if (!result.success) {
-        this.toastService.error(result.error || 'Waiter assignment failed.');
-        return;
+      if (this.canManageWaiters()) {
+        await this.dataService.assignWaiterToOrder(s.id, staffId);
       }
     }
-    const name = waiterId ? this.getAssignedWaiterName(waiterId) : 'Unassigned';
+    const name = staffId ? this.getServerStaffName(staffId) : 'Unassigned';
     this.toastService.success(
-      waiterId
-        ? `Waiter ${name} assigned to Table ${ord.tableNumber || ord.orderNumber}`
-        : `Waiter unassigned from Table ${ord.tableNumber || ord.orderNumber}`,
+      staffId
+        ? `${name} assigned to Table ${ord.tableNumber || ord.orderNumber}`
+        : `Staff unassigned from Table ${ord.tableNumber || ord.orderNumber}`,
     );
   }
 

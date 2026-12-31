@@ -198,6 +198,7 @@ pub async fn create_staff_member(
         email: payload.email,
         phone,
         is_active: true,
+        is_on_duty: true,
         shift: Some(shift),
         assigned_section: Some(assigned_section),
         login_id: Some(login_id),
@@ -407,23 +408,28 @@ pub async fn get_staff_performance(
     .await
     .unwrap_or_default();
 
-    let order_stats = sqlx::query_as::<_, (Uuid, i64, chrono::DateTime<chrono::Utc>)>(
-        r#"
-        SELECT server_staff_id, total_amount_paise, created_at
+    let order_stats =
+        sqlx::query_as::<_, (Uuid, i64, chrono::DateTime<chrono::Utc>, Option<String>)>(
+            r#"
+        SELECT COALESCE(assigned_waiter_id, server_staff_id) AS waiter_id,
+               total_amount_paise,
+               created_at,
+               seating_session_id::text AS seating_session_id
         FROM orders
         WHERE restaurant_id = $1
-          AND server_staff_id IS NOT NULL
-          AND status != 'cancelled'
+          AND COALESCE(assigned_waiter_id, server_staff_id) IS NOT NULL
+          AND UPPER(payment_status) = 'PAID'
+          AND UPPER(status) != 'CANCELLED'
           AND created_at >= $2::timestamptz
           AND created_at <= ($3::timestamptz + INTERVAL '1 day')
         "#,
-    )
-    .bind(tenant.restaurant_id)
-    .bind(start_bound.and_hms_opt(0, 0, 0).unwrap().and_utc())
-    .bind(end_bound.and_hms_opt(23, 59, 59).unwrap().and_utc())
-    .fetch_all(&pool)
-    .await
-    .unwrap_or_default();
+        )
+        .bind(tenant.restaurant_id)
+        .bind(start_bound.and_hms_opt(0, 0, 0).unwrap().and_utc())
+        .bind(end_bound.and_hms_opt(23, 59, 59).unwrap().and_utc())
+        .fetch_all(&pool)
+        .await
+        .unwrap_or_default();
 
     let mut att_map: std::collections::HashMap<Uuid, Vec<StaffAttendance>> =
         std::collections::HashMap::new();
@@ -431,12 +437,14 @@ pub async fn get_staff_performance(
         att_map.entry(att.staff_id).or_default().push(att);
     }
 
-    let mut order_list_map: std::collections::HashMap<
-        Uuid,
-        Vec<(i64, chrono::DateTime<chrono::Utc>)>,
-    > = std::collections::HashMap::new();
-    for (sid, total, dt) in order_stats {
-        order_list_map.entry(sid).or_default().push((total, dt));
+    type PaidOrderStat = (i64, chrono::DateTime<chrono::Utc>, Option<String>);
+    let mut order_list_map: std::collections::HashMap<Uuid, Vec<PaidOrderStat>> =
+        std::collections::HashMap::new();
+    for (sid, total, dt, session_id) in order_stats {
+        order_list_map
+            .entry(sid)
+            .or_default()
+            .push((total, dt, session_id));
     }
 
     let total_days_in_month = (following - start_bound).num_days();
@@ -495,11 +503,16 @@ pub async fn get_staff_performance(
         let staff_orders = order_list_map.remove(&member.id).unwrap_or_default();
         let mut orders_count = 0i64;
         let mut orders_tot = 0i64;
-        for (amt, dt) in staff_orders {
+        let mut served_sessions: std::collections::HashSet<String> =
+            std::collections::HashSet::new();
+        for (amt, dt, session_id) in staff_orders {
             let o_date = dt.date_naive();
             if o_date >= cycle_start && o_date <= cycle_end {
                 orders_count += 1;
                 orders_tot += amt;
+                if let Some(sid) = session_id.filter(|s| !s.is_empty()) {
+                    served_sessions.insert(sid);
+                }
             }
         }
 
@@ -517,6 +530,7 @@ pub async fn get_staff_performance(
             effective_working_days,
             calculated_salary_paise,
             orders_served_count: orders_count,
+            tables_served_count: served_sessions.len() as i64,
             orders_served_total_paise: orders_tot,
             payroll_cycle_start_day: Some(cycle_start_day),
             cycle_start_date: Some(cycle_start.to_string()),

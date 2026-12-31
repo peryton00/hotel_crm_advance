@@ -14,6 +14,7 @@ export interface StaffUser {
   shift?: string;
   assigned_section?: string;
   login_id?: string;
+  is_on_duty?: boolean;
 }
 
 export interface AuthSession {
@@ -55,7 +56,36 @@ export interface RestaurantTable {
   active_order_id?: string | null;
   assigned_staff_id?: string | null;
   assigned_waiter_id?: string | null;
+  assigned_waiter_name?: string | null;
   current_seating_session_id?: string | null;
+}
+
+export interface OrderItem {
+  id: string;
+  order_id: string;
+  menu_item_id?: string | null;
+  item_name: string;
+  quantity: number;
+  unit_price_paise: number;
+  total_paise: number;
+  notes?: string | null;
+  status: string;
+}
+
+export interface Order {
+  id: string;
+  order_number: string;
+  order_type: string;
+  status: string;
+  payment_status: string;
+  table_id?: string | null;
+  seating_session_id?: string | null;
+  assigned_waiter_id?: string | null;
+  total_amount_paise: number;
+  notes?: string | null;
+  items: OrderItem[];
+  created_at: string;
+  updated_at: string;
 }
 
 export interface MenuCategory {
@@ -79,6 +109,7 @@ export interface CreateOrderPayload {
   order_type: 'dine_in';
   table_id: string;
   seating_session_id?: string | null;
+  idempotency_key?: string;
   items: Array<{
     menu_item_id: string;
     item_name: string;
@@ -134,6 +165,14 @@ export async function clearSession(): Promise<void> {
   await AsyncStorage.removeItem(STORAGE_SESSION_KEY);
 }
 
+export async function updateSessionUser(patch: Partial<StaffUser>): Promise<AuthSession | null> {
+  const current = await getSavedSession();
+  if (!current) return null;
+  const next: AuthSession = { ...current, user: { ...current.user, ...patch } };
+  await AsyncStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(next));
+  return next;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const baseUrl = await getApiBaseUrl();
   const headers: Record<string, string> = {
@@ -187,6 +226,35 @@ export async function registerPushToken(pushToken: string, platform: string): Pr
   });
 }
 
+export async function deletePushToken(pushToken?: string | null): Promise<void> {
+  await request('/staff/push-token', {
+    method: 'DELETE',
+    body: JSON.stringify(pushToken ? { push_token: pushToken } : {}),
+  });
+}
+
+export async function setDutyStatus(
+  isOnDuty: boolean
+): Promise<{ staff_id: string; is_on_duty: boolean }> {
+  return request<{ staff_id: string; is_on_duty: boolean }>('/staff/duty-status', {
+    method: 'POST',
+    body: JSON.stringify({ is_on_duty: isOnDuty }),
+  });
+}
+
+export interface StaffPerformanceRow {
+  staff_id: string;
+  name: string;
+  orders_count?: number;
+  total_sales_paise?: number;
+  [key: string]: unknown;
+}
+
+export async function staffPerformance(month?: string): Promise<StaffPerformanceRow[]> {
+  const qs = month ? `?month=${encodeURIComponent(month)}` : '';
+  return request<StaffPerformanceRow[]>(`/restaurants/staff/performance${qs}`);
+}
+
 export async function listServiceRequests(status = 'ACTIVE'): Promise<ServiceRequest[]> {
   return request<ServiceRequest[]>(`/service-requests?status=${encodeURIComponent(status)}`);
 }
@@ -235,6 +303,18 @@ export async function createDineInOrder(payload: CreateOrderPayload): Promise<Cr
   return request<CreatedOrder>('/orders', {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+export async function listActiveOrders(): Promise<Order[]> {
+  const orders = await request<Order[]>('/orders?days=1');
+  return Array.isArray(orders) ? orders : [];
+}
+
+export async function markOrderReadyServed(orderId: string): Promise<Order> {
+  return request<Order>(`/orders/${encodeURIComponent(orderId)}/status`, {
+    method: 'PUT',
+    body: JSON.stringify({ status: 'SERVED' }),
   });
 }
 

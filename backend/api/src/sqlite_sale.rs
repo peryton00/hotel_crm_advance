@@ -303,9 +303,28 @@ async fn create(
     h: HeaderMap,
     Json(req): Json<CreateOrderRequest>,
 ) -> Response {
-    let (staff, _, _, rid) = identity(&s, &h).await?;
+    let (staff, _, role, rid) = identity(&s, &h).await?;
+    let is_floor_waiter = matches!(role.to_uppercase().as_str(), "WAITER" | "CAPTAIN" | "STAFF");
     let id = req.id.unwrap_or_else(Uuid::new_v4).to_string();
+    let idem_key = req
+        .idempotency_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string);
     let mut tx = s.pool.begin_with("BEGIN IMMEDIATE").await?;
+    if let Some(ref key) = idem_key {
+        if let Some(existing_id) = sqlx::query_scalar::<_, String>(
+            "SELECT id FROM orders WHERE restaurant_id=?1 AND idempotency_key=?2 LIMIT 1",
+        )
+        .bind(&rid)
+        .bind(key)
+        .fetch_optional(&mut *tx)
+        .await?
+        {
+            return ok(snapshot(&mut tx, &rid, &existing_id).await?);
+        }
+    }
     if sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(SELECT 1 FROM orders WHERE id=? AND restaurant_id=?)",
     )
@@ -333,14 +352,36 @@ async fn create(
     }
     let b = OrderService::calculate_bill(subtotal, discount, tax, service, true);
     let table = req.table_id.map(|u| u.to_string());
+    let mut table_number_for_ws: Option<String> = None;
     // The persisted table owns the visit. A client may still have the previous
     // seating ID cached after the final tender closes the table.
     let session = if let Some(t) = &table {
+        let tbl_info: Option<(String, Option<String>)> = sqlx::query_as(
+            "SELECT table_number, assigned_waiter_id FROM tables WHERE id=?1 AND restaurant_id=?2",
+        )
+        .bind(t)
+        .bind(&rid)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let (t_num, current_waiter) = tbl_info.ok_or_else(|| bad("Unknown table"))?;
+        if is_floor_waiter
+            && current_waiter
+                .as_deref()
+                .filter(|w| !w.is_empty())
+                .is_some_and(|w| w != staff)
+        {
+            return Err(AppError::Conflict(
+                "Table is already claimed by another waiter".into(),
+            ));
+        }
+        table_number_for_ws = Some(t_num);
         Some(sqlx::query_scalar::<_, String>(
-            "UPDATE tables SET status='OCCUPIED',current_seating_session_id=COALESCE(CASE WHEN status='OCCUPIED' THEN current_seating_session_id END,?),active_order_id=? WHERE id=? AND restaurant_id=? RETURNING current_seating_session_id",
+            "UPDATE tables SET status='OCCUPIED',current_seating_session_id=COALESCE(CASE WHEN status='OCCUPIED' THEN current_seating_session_id END,?1),active_order_id=?2,assigned_waiter_id=CASE WHEN ?3 THEN COALESCE(assigned_waiter_id,?4) ELSE assigned_waiter_id END,updated_at=datetime('now') WHERE id=?5 AND restaurant_id=?6 RETURNING current_seating_session_id",
         )
         .bind(Uuid::new_v4().to_string())
         .bind(&id)
+        .bind(is_floor_waiter)
+        .bind(&staff)
         .bind(t)
         .bind(&rid)
         .fetch_optional(&mut *tx)
@@ -363,7 +404,12 @@ async fn create(
     } else {
         None
     };
-    sqlx::query("INSERT INTO orders(id,restaurant_id,table_id,order_type,order_number,pickup_reference,customer_name,customer_phone_e164,status,subtotal_paise,tax_paise,service_charge_paise,round_off_paise,total_amount_paise,server_staff_id,seating_session_id,notes) VALUES(?,?,?,?,?,?,?,?,'ACCEPTED',?,?,?,?,?,?,?,?)").bind(&id).bind(&rid).bind(table).bind(req.order_type.to_uppercase()).bind(format!("ORD-{id}")).bind(req.pickup_reference).bind(req.customer_name).bind(req.customer_phone).bind(subtotal).bind(b.tax_paise).bind(b.service_charge_paise).bind(b.round_off_paise).bind(b.final_amount_paise).bind(staff).bind(session).bind(req.notes).execute(&mut *tx).await?;
+    let assigned_waiter = if is_floor_waiter {
+        Some(staff.as_str())
+    } else {
+        None
+    };
+    sqlx::query("INSERT INTO orders(id,restaurant_id,table_id,order_type,order_number,pickup_reference,customer_name,customer_phone_e164,status,subtotal_paise,tax_paise,service_charge_paise,round_off_paise,total_amount_paise,server_staff_id,assigned_waiter_id,seating_session_id,notes,idempotency_key) VALUES(?,?,?,?,?,?,?,?,'ACCEPTED',?,?,?,?,?,?,?,?,?,?)").bind(&id).bind(&rid).bind(&table).bind(req.order_type.to_uppercase()).bind(format!("ORD-{id}")).bind(req.pickup_reference).bind(req.customer_name).bind(req.customer_phone).bind(subtotal).bind(b.tax_paise).bind(b.service_charge_paise).bind(b.round_off_paise).bind(b.final_amount_paise).bind(&staff).bind(assigned_waiter).bind(&session).bind(req.notes).bind(idem_key.as_deref()).execute(&mut *tx).await?;
     sqlx::query("UPDATE orders SET discount_paise=?,applied_coupon_code=? WHERE id=?")
         .bind(discount)
         .bind(req.applied_coupon_code.as_deref())
@@ -383,6 +429,20 @@ async fn create(
     queue(&mut tx, "order", &id, "ORDER_CREATED", &event).await?;
     tx.commit().await?;
     crate::ws::broadcast_new_order(&data);
+    if is_floor_waiter {
+        if let (Some(t_str), Some(t_num)) = (&table, &table_number_for_ws) {
+            if let (Ok(tid), Ok(wid)) = (Uuid::parse_str(t_str), Uuid::parse_str(&staff)) {
+                let sid_uuid = session.as_deref().and_then(|s| Uuid::parse_str(s).ok());
+                crate::ws::broadcast_table_status(tid, t_num, "OCCUPIED", true, sid_uuid);
+                crate::ws::broadcast_table_waiter_assigned(
+                    tid,
+                    t_num,
+                    session.as_deref(),
+                    Some(wid),
+                );
+            }
+        }
+    }
     ok(data)
 }
 async fn settle(
@@ -762,7 +822,7 @@ async fn record_payment(
     // Only the transaction releasing this visit may tell the cloud to close it.
     let released = sqlx::query(
         "UPDATE tables SET active_order_id=NULL,current_seating_session_id=NULL,
-        assigned_staff_id=NULL,status='AVAILABLE'
+        assigned_staff_id=NULL,assigned_waiter_id=NULL,status='AVAILABLE'
         WHERE id=?1 AND current_seating_session_id IS ?2 AND restaurant_id=?3
         AND NOT EXISTS(SELECT 1 FROM orders WHERE table_id=?1 AND seating_session_id IS ?2
         AND payment_status IN ('UNPAID','PARTIAL') AND status!='CANCELLED')",
@@ -774,6 +834,16 @@ async fn record_payment(
     .await?;
     if released.rows_affected() == 1 {
         event["closed_session_id"] = o["seating_session_id"].clone();
+        if let Some(tbl) = table {
+            sqlx::query(
+                "UPDATE service_requests SET status='DONE', updated_at=datetime('now') WHERE restaurant_id=?1 AND table_id=?2 AND status IN ('PENDING','ACKNOWLEDGED') AND (?3 IS NULL OR seating_session_id IS NULL OR seating_session_id=?3)",
+            )
+            .bind(rid)
+            .bind(tbl)
+            .bind(o["seating_session_id"].as_str())
+            .execute(&mut *db)
+            .await?;
+        }
     }
     queue(db, "payment", &pay, "PAYMENT_SETTLED", &event).await?;
 
@@ -4257,5 +4327,518 @@ mod sale_tests {
         assert_eq!(alerts[0]["request_type"], "ORDER_READY");
         assert_eq!(alerts[0]["assigned_waiter_id"], waiter_id);
         assert_eq!(alerts[0]["status"], "PENDING");
+    }
+
+    #[tokio::test]
+    async fn duty_status_and_push_suppression() {
+        let (app, admin_token, waiter_token, waiter_id, t1_id, t2_id) = setup_waiter_env().await;
+
+        let (st, _) = call(
+            &app,
+            "POST",
+            "staff/push-token",
+            json!({"push_token":"ExponentPushToken[duty-test]","platform":"android"}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200);
+
+        // Toggle off-duty
+        let (st, duty_off) = call(
+            &app,
+            "POST",
+            "staff/duty-status",
+            json!({"is_on_duty":false}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{duty_off}");
+        assert_eq!(duty_off["data"]["is_on_duty"], false);
+
+        let (st, me_res) = call(&app, "GET", "auth/me", Value::Null, &waiter_token).await;
+        assert_eq!(st, 200);
+        assert_eq!(me_res["data"]["is_on_duty"], false);
+
+        // Off-duty section waiter is skipped by section fallback
+        let (st, req1) = call(
+            &app,
+            "POST",
+            &format!("public/tables/{t1_id}/service-request"),
+            json!({"request_type":"WATER"}),
+            "",
+        )
+        .await;
+        assert_eq!(st, 200, "{req1}");
+        assert!(req1["data"]["assigned_waiter_id"].is_null());
+
+        // Back on duty, but marked ABSENT today -> still skipped
+        let (st, _) = call(
+            &app,
+            "POST",
+            "staff/duty-status",
+            json!({"is_on_duty":true}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200);
+
+        let today = (chrono::Utc::now() + chrono::Duration::minutes(330))
+            .format("%Y-%m-%d")
+            .to_string();
+        let (st, att) = call(
+            &app,
+            "POST",
+            "restaurants/staff/attendance",
+            json!({"staff_id":waiter_id,"attendance_date":today,"status":"ABSENT"}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{att}");
+
+        // Create a second Patio table for fresh 30s cooldown
+        let (st, t_patio2) = call(
+            &app,
+            "POST",
+            "tables",
+            json!({"table_number":"T-103","capacity":4,"section":"Patio"}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{t_patio2}");
+        let t3_id = t_patio2["data"]["id"].as_str().unwrap();
+
+        let (st, req2) = call(
+            &app,
+            "POST",
+            &format!("public/tables/{t3_id}/service-request"),
+            json!({"request_type":"CUTLERY"}),
+            "",
+        )
+        .await;
+        assert_eq!(st, 200, "{req2}");
+        assert!(req2["data"]["assigned_waiter_id"].is_null());
+
+        // Delete push token on sign-out
+        let (st, del) = call(
+            &app,
+            "DELETE",
+            "staff/push-token",
+            json!({"push_token":"ExponentPushToken[duty-test]"}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{del}");
+        assert_eq!(del["data"]["deleted"], 1);
+        let _ = t2_id;
+    }
+
+    #[tokio::test]
+    async fn active_order_only_claim_and_strict_lock() {
+        let (app, admin_token, waiter_token, waiter_id, t1_id, _) = setup_waiter_env().await;
+
+        // Create a Captain user
+        let (st, cap_res) = call(
+            &app,
+            "POST",
+            "restaurants/staff",
+            json!({
+                "name": "Karan Captain",
+                "role": "CAPTAIN",
+                "login_id": "karan_captain",
+                "password": "captain-password-123"
+            }),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{cap_res}");
+        let (st, cap_auth) = call(
+            &app,
+            "POST",
+            "auth/login",
+            json!({"login_id":"karan_captain","password":"captain-password-123"}),
+            "",
+        )
+        .await;
+        assert_eq!(st, 200, "{cap_auth}");
+        let captain_token = cap_auth["data"]["token"].as_str().unwrap().to_string();
+
+        // Seat table via order, then cancel order -> OCCUPIED with session, but no active unpaid order
+        let (st, ord) = call(
+            &app,
+            "POST",
+            "orders",
+            json!({"order_type":"dine_in","table_id":t1_id,"items":[{"menu_item_id":"33333333-0000-0000-0000-000000000001","quantity":1}]}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{ord}");
+        let ord_id = ord["data"]["id"].as_str().unwrap();
+
+        let (st, _) = call(
+            &app,
+            "PUT",
+            &format!("orders/{ord_id}/status"),
+            json!({"status":"CANCELLED"}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200);
+
+        let (st, bad_claim) = call(
+            &app,
+            "POST",
+            &format!("tables/{t1_id}/claim"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 400, "{bad_claim}");
+
+        // Create active unpaid order -> waiter claims -> 200
+        let (st, _) = call(
+            &app,
+            "POST",
+            "orders",
+            json!({"order_type":"dine_in","table_id":t1_id,"items":[{"menu_item_id":"33333333-0000-0000-0000-000000000001","quantity":1}]}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200);
+
+        let (st, c1) = call(
+            &app,
+            "POST",
+            &format!("tables/{t1_id}/claim"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{c1}");
+        assert_eq!(c1["data"]["assigned_waiter_id"], waiter_id);
+
+        // Another Captain cannot hijack a claimed table -> 409 Conflict
+        let (st, cap_claim) = call(
+            &app,
+            "POST",
+            &format!("tables/{t1_id}/claim"),
+            json!({}),
+            &captain_token,
+        )
+        .await;
+        assert_eq!(st, 409, "{cap_claim}");
+
+        // Same waiter retry claim is idempotent -> 200
+        let (st, c_retry) = call(
+            &app,
+            "POST",
+            &format!("tables/{t1_id}/claim"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{c_retry}");
+
+        // Release twice is idempotent -> 200
+        let (st, r1) = call(
+            &app,
+            "POST",
+            &format!("tables/{t1_id}/release"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{r1}");
+        let (st, r2) = call(
+            &app,
+            "POST",
+            &format!("tables/{t1_id}/release"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{r2}");
+        assert!(r2["data"]["assigned_waiter_id"].is_null());
+    }
+
+    #[tokio::test]
+    async fn waiter_order_auto_assign_and_idempotency() {
+        let (app, admin_token, waiter_token, waiter_id, t1_id, _) = setup_waiter_env().await;
+
+        // Second waiter
+        let (st, w2_res) = call(
+            &app,
+            "POST",
+            "restaurants/staff",
+            json!({
+                "name": "Sita Waiter",
+                "role": "WAITER",
+                "login_id": "sita_waiter",
+                "password": "waiter-password-123"
+            }),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{w2_res}");
+        let (st, w2_auth) = call(
+            &app,
+            "POST",
+            "auth/login",
+            json!({"login_id":"sita_waiter","password":"waiter-password-123"}),
+            "",
+        )
+        .await;
+        assert_eq!(st, 200, "{w2_auth}");
+        let w2_token = w2_auth["data"]["token"].as_str().unwrap().to_string();
+
+        // Waiter1 creates order with idempotency_key
+        let (st, o1) = call(
+            &app,
+            "POST",
+            "orders",
+            json!({
+                "order_type":"dine_in",
+                "table_id":t1_id,
+                "idempotency_key":"idem-ord-1",
+                "items":[{"menu_item_id":"33333333-0000-0000-0000-000000000001","quantity":1}]
+            }),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{o1}");
+        let ord_id = o1["data"]["id"].as_str().unwrap().to_string();
+        assert_eq!(o1["data"]["assigned_waiter_id"], waiter_id);
+        assert_eq!(o1["data"]["server_staff_id"], waiter_id);
+
+        // Retry with same idempotency_key returns existing order
+        let (st, o1_retry) = call(
+            &app,
+            "POST",
+            "orders",
+            json!({
+                "order_type":"dine_in",
+                "table_id":t1_id,
+                "idempotency_key":"idem-ord-1",
+                "items":[{"menu_item_id":"33333333-0000-0000-0000-000000000001","quantity":1}]
+            }),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{o1_retry}");
+        assert_eq!(o1_retry["data"]["id"], ord_id);
+
+        // Table is OCCUPIED and assigned to waiter1
+        let (st, tables_res) = call(&app, "GET", "tables", Value::Null, &waiter_token).await;
+        assert_eq!(st, 200);
+        let t1_row = tables_res["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == t1_id)
+            .unwrap();
+        assert_eq!(t1_row["status"], "OCCUPIED");
+        assert_eq!(t1_row["assigned_waiter_id"], waiter_id);
+
+        // Waiter2 cannot place an order on Waiter1's claimed table -> 409 Conflict
+        let (st, w2_ord) = call(
+            &app,
+            "POST",
+            "orders",
+            json!({
+                "order_type":"dine_in",
+                "table_id":t1_id,
+                "items":[{"menu_item_id":"33333333-0000-0000-0000-000000000001","quantity":1}]
+            }),
+            &w2_token,
+        )
+        .await;
+        assert_eq!(st, 409, "{w2_ord}");
+
+        // KDS marks READY -> ORDER_READY alert -> ack (idempotent) -> done (idempotent + SERVED)
+        let (st, _) = call(
+            &app,
+            "PUT",
+            &format!("orders/{ord_id}/status"),
+            json!({"status":"READY"}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200);
+
+        let (st, list) = call(&app, "GET", "service-requests", Value::Null, &waiter_token).await;
+        assert_eq!(st, 200);
+        let alert_id = list["data"][0]["id"].as_str().unwrap().to_string();
+
+        let (st, _) = call(
+            &app,
+            "POST",
+            &format!("service-requests/{alert_id}/ack"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200);
+        let (st, ack_retry) = call(
+            &app,
+            "POST",
+            &format!("service-requests/{alert_id}/ack"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{ack_retry}");
+
+        let (st, done1) = call(
+            &app,
+            "POST",
+            &format!("service-requests/{alert_id}/done"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{done1}");
+        let (st, done2) = call(
+            &app,
+            "POST",
+            &format!("service-requests/{alert_id}/done"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{done2}");
+
+        let (st, ord_after) = call(
+            &app,
+            "GET",
+            &format!("orders/{ord_id}"),
+            Value::Null,
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200);
+        assert_eq!(ord_after["data"]["status"], "SERVED");
+
+        // Public service request with idempotency_key returns existing record cleanly
+        let (st, sr1) = call(
+            &app,
+            "POST",
+            &format!("public/tables/{t1_id}/service-request"),
+            json!({"request_type":"WATER","idempotency_key":"guest-sr-1"}),
+            "",
+        )
+        .await;
+        assert_eq!(st, 200, "{sr1}");
+        let (st, sr2) = call(
+            &app,
+            "POST",
+            &format!("public/tables/{t1_id}/service-request"),
+            json!({"request_type":"WATER","idempotency_key":"guest-sr-1"}),
+            "",
+        )
+        .await;
+        assert_eq!(st, 200, "{sr2}");
+        assert_eq!(sr1["data"]["id"], sr2["data"]["id"]);
+    }
+
+    #[tokio::test]
+    async fn settlement_cleanup_and_paid_served_counts() {
+        let (app, admin_token, waiter_token, waiter_id, t1_id, _) = setup_waiter_env().await;
+
+        let (st, o1) = call(
+            &app,
+            "POST",
+            "orders",
+            json!({
+                "order_type":"dine_in",
+                "table_id":t1_id,
+                "items":[{"menu_item_id":"33333333-0000-0000-0000-000000000001","quantity":2}]
+            }),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{o1}");
+        let ord_id = o1["data"]["id"].as_str().unwrap();
+        let total = o1["data"]["total_amount_paise"].as_i64().unwrap();
+
+        // Create an open service request on the table
+        let (st, sr) = call(
+            &app,
+            "POST",
+            &format!("public/tables/{t1_id}/service-request"),
+            json!({"request_type":"BILL"}),
+            "",
+        )
+        .await;
+        assert_eq!(st, 200, "{sr}");
+
+        // Unpaid orders do not count toward served metrics
+        let (st, perf_before) = call(
+            &app,
+            "GET",
+            "restaurants/staff/performance",
+            Value::Null,
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{perf_before}");
+        let waiter_perf_before = perf_before["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["staff_id"] == waiter_id)
+            .unwrap();
+        assert_eq!(waiter_perf_before["orders_served_count"], 0);
+        assert_eq!(waiter_perf_before["tables_served_count"], 0);
+
+        // Settle order -> table AVAILABLE, assigned_waiter_id NULL, service_requests DONE
+        let (st, pay) = call(
+            &app,
+            "POST",
+            &format!("orders/{ord_id}/settle"),
+            json!({"payment_method":"cash","amount_paise":total}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{pay}");
+
+        let (st, tables_res) = call(&app, "GET", "tables", Value::Null, &admin_token).await;
+        assert_eq!(st, 200);
+        let t1_row = tables_res["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == t1_id)
+            .unwrap();
+        assert_eq!(t1_row["status"], "AVAILABLE");
+        assert!(t1_row["assigned_waiter_id"].is_null());
+
+        let (st, active_reqs) = call(
+            &app,
+            "GET",
+            "service-requests?status=ACTIVE",
+            Value::Null,
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200);
+        assert_eq!(active_reqs["data"].as_array().unwrap().len(), 0);
+
+        // Paid order now counts toward orders_served_count & tables_served_count
+        let (st, perf_after) = call(
+            &app,
+            "GET",
+            "restaurants/staff/performance",
+            Value::Null,
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{perf_after}");
+        let waiter_perf_after = perf_after["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["staff_id"] == waiter_id)
+            .unwrap();
+        assert_eq!(waiter_perf_after["orders_served_count"], 1);
+        assert_eq!(waiter_perf_after["tables_served_count"], 1);
     }
 }

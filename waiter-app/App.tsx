@@ -2,7 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { AuthSession, clearSession, getSavedSession, RestaurantTable } from './src/api';
+import {
+  AuthSession,
+  clearSession,
+  deletePushToken,
+  getSavedSession,
+  RestaurantTable,
+  setDutyStatus,
+  updateSessionUser,
+} from './src/api';
 import { configureAndRegisterPush } from './src/push';
 import { AlertsScreen } from './src/screens/AlertsScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -18,6 +26,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('alerts');
   const [activeAlertCount, setActiveAlertCount] = useState(0);
   const [selectedOrderTableId, setSelectedOrderTableId] = useState<string | null>(null);
+  const [dutyBusy, setDutyBusy] = useState(false);
 
   useEffect(() => {
     void getSavedSession().then((saved) => {
@@ -30,9 +39,27 @@ export default function App() {
   }, []);
 
   async function handleLogout() {
+    await deletePushToken().catch(() => undefined);
     await clearSession();
     setSession(null);
     setActiveTab('alerts');
+  }
+
+  async function handleToggleDuty() {
+    if (!session || dutyBusy) return;
+    const nextDuty = !(session.user.is_on_duty ?? true);
+    setDutyBusy(true);
+    try {
+      const res = await setDutyStatus(nextDuty);
+      const updated = await updateSessionUser({ is_on_duty: res.is_on_duty });
+      setSession((prev) =>
+        updated ?? (prev ? { ...prev, user: { ...prev.user, is_on_duty: res.is_on_duty } } : prev)
+      );
+    } catch {
+      // Keep current duty state if request fails
+    } finally {
+      setDutyBusy(false);
+    }
   }
 
   function handleOrderForTable(table: RestaurantTable) {
@@ -57,12 +84,47 @@ export default function App() {
                 <Text style={styles.staffName}>{session.user.name}</Text>
                 <Text style={styles.staffRole}>{session.user.role}</Text>
               </View>
-              <Pressable
-                onPress={() => void handleLogout()}
-                style={({ pressed }) => [styles.logoutBtn, pressed && shared.pressed]}
-              >
-                <Text style={styles.logoutText}>Sign Out</Text>
-              </Pressable>
+              <View style={styles.topActions}>
+                <Pressable
+                  disabled={dutyBusy}
+                  onPress={() => void handleToggleDuty()}
+                  style={({ pressed }) => [
+                    styles.dutyPill,
+                    (session.user.is_on_duty ?? true)
+                      ? styles.dutyPillOn
+                      : styles.dutyPillOff,
+                    pressed && shared.pressed,
+                    dutyBusy && { opacity: 0.6 },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.dutyDot,
+                      {
+                        backgroundColor:
+                          (session.user.is_on_duty ?? true) ? colors.success : colors.muted,
+                      },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.dutyText,
+                      {
+                        color:
+                          (session.user.is_on_duty ?? true) ? colors.success : colors.muted,
+                      },
+                    ]}
+                  >
+                    {(session.user.is_on_duty ?? true) ? 'On Duty' : 'Off Duty'}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleLogout()}
+                  style={({ pressed }) => [styles.logoutBtn, pressed && shared.pressed]}
+                >
+                  <Text style={styles.logoutText}>Sign Out</Text>
+                </Pressable>
+              </View>
             </View>
 
             <View style={styles.body}>
@@ -71,7 +133,7 @@ export default function App() {
               ) : activeTab === 'tables' ? (
                 <TablesScreen user={session.user} onOrderForTable={handleOrderForTable} />
               ) : (
-                <OrderScreen preselectedTableId={selectedOrderTableId} />
+                <OrderScreen user={session.user} preselectedTableId={selectedOrderTableId} />
               )}
             </View>
 
@@ -162,6 +224,20 @@ const styles = StyleSheet.create({
   },
   staffName: { fontSize: 16, fontWeight: '700', color: colors.ink },
   staffRole: { fontSize: 12, fontWeight: '600', color: colors.muted },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dutyPill: {
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  dutyPillOn: { backgroundColor: colors.successBg, borderColor: '#BBF7D0' },
+  dutyPillOff: { backgroundColor: colors.chipBg, borderColor: colors.border },
+  dutyDot: { width: 8, height: 8, borderRadius: 4 },
+  dutyText: { fontSize: 13, fontWeight: '700' },
   logoutBtn: {
     minHeight: 40,
     paddingHorizontal: 12,

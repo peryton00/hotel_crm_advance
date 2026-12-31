@@ -18,9 +18,10 @@ impl OrderRepository {
         pool: &PgPool,
         restaurant_id: Uuid,
         staff_id: Option<Uuid>,
+        staff_role: Option<&str>,
         req: CreateOrderRequest,
     ) -> Result<OrderWithItems, AppError> {
-        Self::insert_order(pool, restaurant_id, staff_id, req, None).await
+        Self::insert_order(pool, restaurant_id, staff_id, staff_role, req, None).await
     }
 
     pub async fn create_guest_order(
@@ -29,13 +30,14 @@ impl OrderRepository {
         req: CreateOrderRequest,
         request_id: Uuid,
     ) -> Result<OrderWithItems, AppError> {
-        Self::insert_order(pool, restaurant_id, None, req, Some(request_id)).await
+        Self::insert_order(pool, restaurant_id, None, None, req, Some(request_id)).await
     }
 
     async fn insert_order(
         pool: &PgPool,
         restaurant_id: Uuid,
         staff_id: Option<Uuid>,
+        staff_role: Option<&str>,
         mut req: CreateOrderRequest,
         guest_request: Option<Uuid>,
     ) -> Result<OrderWithItems, AppError> {
@@ -51,6 +53,27 @@ impl OrderRepository {
             }
         }
 
+        let order_idem_key = req
+            .idempotency_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_string);
+        if let Some(ref key) = order_idem_key {
+            if let Some(existing_id) = sqlx::query_scalar::<_, Uuid>(
+                "SELECT id FROM orders WHERE restaurant_id = $1 AND idempotency_key = $2 LIMIT 1",
+            )
+            .bind(restaurant_id)
+            .bind(key)
+            .fetch_optional(pool)
+            .await?
+            {
+                if let Some(existing) = Self::get_order(pool, restaurant_id, existing_id).await? {
+                    return Ok(existing);
+                }
+            }
+        }
+
         let valid_staff_id = match staff_id {
             Some(id) => sqlx::query_scalar::<_, Uuid>(
                 "SELECT id FROM staff_members WHERE id = $1 OR auth_user_id = $1 LIMIT 1",
@@ -61,8 +84,39 @@ impl OrderRepository {
             .unwrap_or(None),
             None => None,
         };
+        let is_floor_waiter = staff_role
+            .map(|r| matches!(r.to_uppercase().as_str(), "WAITER" | "CAPTAIN" | "STAFF"))
+            .unwrap_or(false);
+        let assigned_waiter_id = if is_floor_waiter {
+            valid_staff_id.or(staff_id)
+        } else {
+            None
+        };
 
         let mut tx = pool.begin().await?;
+
+        if guest_request.is_none() {
+            if let Some(tbl_id) = req.table_id {
+                let current_waiter: Option<Option<Uuid>> = sqlx::query_scalar(
+                    "SELECT assigned_waiter_id FROM tables WHERE id = $1 AND restaurant_id = $2 FOR UPDATE",
+                )
+                .bind(tbl_id)
+                .bind(restaurant_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+                let current_waiter = current_waiter
+                    .ok_or_else(|| AppError::NotFound("Table not found".to_string()))?;
+                if is_floor_waiter {
+                    if let (Some(held_by), Some(me)) = (current_waiter, assigned_waiter_id) {
+                        if held_by != me {
+                            return Err(AppError::Conflict(
+                                "Table is already claimed by another waiter".into(),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
 
         if let Some(key) = guest_request {
             // Serialize retries of this checkout, even when two HTTP requests arrive together.
@@ -371,14 +425,14 @@ impl OrderRepository {
                 subtotal_paise, discount_paise, applied_coupon_code, tax_paise,
                 cgst_rate, sgst_rate,
                 service_charge_paise, round_off_paise, total_amount_paise, notes,
-                server_staff_id, seating_session_id, legacy_unknown_timestamp
+                server_staff_id, assigned_waiter_id, seating_session_id, idempotency_key, legacy_unknown_timestamp
             )
-            VALUES ($1, $2, $3, $4, $5, 'confirmed', 'pending', $6, $7, $8, $9, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, false)
+            VALUES ($1, $2, $3, $4, $5, 'confirmed', 'pending', $6, $7, $8, $9, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, false)
             RETURNING id, restaurant_id, order_number, order_type, pickup_reference, status, payment_status, payment_method,
                       table_id, customer_id, customer_name, customer_phone_e164, subtotal_paise, discount_paise, applied_coupon_code, tax_paise,
                       cgst_rate::float8 AS cgst_rate, sgst_rate::float8 AS sgst_rate,
                       service_charge_paise, round_off_paise, total_amount_paise, notes,
-                      server_staff_id,
+                      server_staff_id, assigned_waiter_id,
                       CASE 
                           WHEN seating_session_id::text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' 
                           THEN seating_session_id::uuid 
@@ -408,7 +462,9 @@ impl OrderRepository {
         .bind(breakdown.final_amount_paise)
         .bind(&req.notes)
         .bind(valid_staff_id)
+        .bind(assigned_waiter_id)
         .bind(order_seating_session_id.map(|u| u.to_string()))
+        .bind(&order_idem_key)
         .fetch_one(&mut *tx)
         .await?;
 
@@ -453,6 +509,7 @@ impl OrderRepository {
                 SET status = 'OCCUPIED'::table_status,
                     active_order_id = $1,
                     current_seating_session_id = COALESCE(current_seating_session_id, $4),
+                    assigned_waiter_id = COALESCE(assigned_waiter_id, $5),
                     updated_at = NOW()
                 WHERE id = $2 AND restaurant_id = $3
                 "#,
@@ -461,6 +518,7 @@ impl OrderRepository {
             .bind(table_id)
             .bind(restaurant_id)
             .bind(order_seating_session_id.map(|u| u.to_string()))
+            .bind(assigned_waiter_id)
             .execute(&mut *tx)
             .await?;
         }

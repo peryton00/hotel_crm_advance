@@ -15,6 +15,19 @@ pub struct AssignWaiterRequest {
 pub struct CreateServiceRequestPayload {
     pub request_type: String,
     pub note: Option<String>,
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SetDutyStatusRequest {
+    pub is_on_duty: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DeletePushTokenRequest {
+    #[serde(default)]
+    pub push_token: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

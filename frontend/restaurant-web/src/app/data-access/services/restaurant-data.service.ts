@@ -4232,6 +4232,7 @@ export class RestaurantDataService {
               ...o,
               assignedWaiterId: normalizedId || undefined,
               assignedWaiterName: optimisticName,
+              serverStaffId: normalizedId || undefined,
             }
           : o,
       ),
@@ -4245,6 +4246,9 @@ export class RestaurantDataService {
           assigned_waiter_id: normalizedId,
         }),
       );
+      await firstValueFrom(
+        this.api.put(`/orders/${orderId}/server`, { server_staff_id: normalizedId }),
+      ).catch(() => null);
       const data = res?.data || res;
       if (data && typeof data === 'object') {
         const base = data.order && typeof data.order === 'object' ? data.order : data;
@@ -4261,6 +4265,7 @@ export class RestaurantDataService {
                   ...o,
                   assignedWaiterId: confirmedId || undefined,
                   assignedWaiterName: confirmedName,
+                  serverStaffId: confirmedId || undefined,
                 }
               : o,
           ),
@@ -4300,9 +4305,18 @@ export class RestaurantDataService {
           admin_password: adminPassword,
         }),
       );
+      const normalizedId = staffId && staffId.trim() ? staffId.trim() : null;
+      const resolvedName = this.resolveWaiterName(normalizedId);
       this.orders.update((orders) =>
         orders.map((order) =>
-          order.id === orderId ? { ...order, serverStaffId: staffId || undefined } : order,
+          order.id === orderId
+            ? {
+                ...order,
+                serverStaffId: normalizedId || undefined,
+                assignedWaiterId: normalizedId || undefined,
+                assignedWaiterName: resolvedName,
+              }
+            : order,
         ),
       );
       return { success: true };

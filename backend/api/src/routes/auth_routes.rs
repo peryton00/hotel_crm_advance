@@ -280,6 +280,7 @@ struct StaffAuthRow {
     pub phone: Option<String>,
     pub pin_hash: String,
     pub is_active: bool,
+    pub is_on_duty: bool,
     pub shift: Option<String>,
     pub assigned_section: Option<String>,
     pub login_id: Option<String>,
@@ -352,7 +353,7 @@ pub async fn login(
     let staff = sqlx::query_as::<_, StaffAuthRow>(
         r#"
         SELECT id, restaurant_id, name, role, email, phone, pin_hash, is_active,
-               shift, assigned_section, login_id,permissions
+               is_on_duty, shift, assigned_section, login_id, permissions
         FROM staff_members
         WHERE is_active = true
           AND (
@@ -436,6 +437,7 @@ pub async fn login(
             "shift": staff.shift.unwrap_or_else(|| "General Shift".to_string()),
             "assigned_section": staff.assigned_section.unwrap_or_else(|| "Main Dining Floor".to_string()),
             "login_id": staff.login_id.unwrap_or_else(|| staff.name.to_lowercase().replace(' ', ".")),
+            "is_on_duty": staff.is_on_duty,
         }
     }))))
 }

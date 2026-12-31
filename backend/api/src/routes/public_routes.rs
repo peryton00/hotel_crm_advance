@@ -539,6 +539,7 @@ pub async fn create_public_order(
         pickup_reference: None,
         customer_id: verified_customer,
         seating_session_id: req.seating_session_id,
+        idempotency_key: None,
     };
 
     let order =
