@@ -1,8 +1,11 @@
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { DEFAULT_API_BASE_URL, isFloorRole, normalizeBaseUrl } from './utils';
 
 const STORAGE_BASE_URL_KEY = '@waiter_app_api_base_url';
 const STORAGE_SESSION_KEY = '@waiter_app_session';
+const SECURE_TOKEN_KEY = 'waiter_app_auth_token';
 
 export interface StaffUser {
   id: string;
@@ -144,17 +147,60 @@ export async function setApiBaseUrl(url: string): Promise<string> {
   return normalized;
 }
 
+async function saveSecureToken(token: string): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    await SecureStore.setItemAsync(SECURE_TOKEN_KEY, token);
+  } catch {
+    // Best-effort fallback when SecureStore is unavailable
+  }
+}
+
+async function readSecureToken(): Promise<string | null> {
+  if (Platform.OS === 'web') return null;
+  try {
+    return await SecureStore.getItemAsync(SECURE_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+async function deleteSecureToken(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    await SecureStore.deleteItemAsync(SECURE_TOKEN_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
+async function persistSession(session: AuthSession): Promise<void> {
+  cachedToken = session.token;
+  await saveSecureToken(session.token);
+  const toStore =
+    Platform.OS === 'web'
+      ? session
+      : { ...session, token: '' };
+  await AsyncStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(toStore));
+}
+
 export async function getSavedSession(): Promise<AuthSession | null> {
   const raw = await AsyncStorage.getItem(STORAGE_SESSION_KEY);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as AuthSession;
-    if (!parsed?.token || !parsed?.user?.id || !isFloorRole(parsed.user.role)) {
-      await AsyncStorage.removeItem(STORAGE_SESSION_KEY);
+    const secureTok = await readSecureToken();
+    const token = secureTok || parsed?.token;
+    if (!token || !parsed?.user?.id || !isFloorRole(parsed.user.role)) {
+      await clearSession();
       return null;
     }
-    cachedToken = parsed.token;
-    return parsed;
+    // Migrate legacy plaintext token out of AsyncStorage on native
+    if (Platform.OS !== 'web' && parsed.token && !secureTok) {
+      await persistSession({ ...parsed, token });
+    }
+    cachedToken = token;
+    return { ...parsed, token };
   } catch {
     return null;
   }
@@ -162,6 +208,7 @@ export async function getSavedSession(): Promise<AuthSession | null> {
 
 export async function clearSession(): Promise<void> {
   cachedToken = null;
+  await deleteSecureToken();
   await AsyncStorage.removeItem(STORAGE_SESSION_KEY);
 }
 
@@ -169,7 +216,7 @@ export async function updateSessionUser(patch: Partial<StaffUser>): Promise<Auth
   const current = await getSavedSession();
   if (!current) return null;
   const next: AuthSession = { ...current, user: { ...current.user, ...patch } };
-  await AsyncStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(next));
+  await persistSession(next);
   return next;
 }
 
@@ -214,8 +261,7 @@ export async function loginStaff(loginId: string, password: string): Promise<Aut
     throw new Error('Access restricted to floor staff (Waiter, Captain, Staff, Manager, Admin).');
   }
 
-  cachedToken = data.token;
-  await AsyncStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(data));
+  await persistSession(data);
   return data;
 }
 

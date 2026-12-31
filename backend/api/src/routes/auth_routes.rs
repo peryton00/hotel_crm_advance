@@ -512,16 +512,23 @@ pub async fn forgot_password_request(
     State(state): State<AppState>,
     Json(payload): Json<ForgotPasswordRequestPayload>,
 ) -> Result<impl IntoResponse, AppError> {
-    let (admin_id, phone) = find_pg_admin(&state.pool, payload.login_id.as_deref()).await?;
-    let phone = phone.ok_or_else(|| {
-        AppError::BadRequest(
-            "No WhatsApp mobile number is registered for this administrator.".to_string(),
-        )
-    })?;
-    let masked = issue_whatsapp_otp("pg", &admin_id.to_string(), &phone).await?;
+    let key = payload
+        .login_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("default");
+    check_login_throttle("pg-forgot-pwd", key)?;
+    record_login_failure("pg-forgot-pwd", key);
+
+    if let Ok((admin_id, Some(phone))) =
+        find_pg_admin(&state.pool, payload.login_id.as_deref()).await
+    {
+        let _ = issue_whatsapp_otp("pg", &admin_id.to_string(), &phone).await;
+    }
     Ok(Json(ApiResponse::success(json!({
         "sent": true,
-        "masked_phone": masked,
+        "message": "If an active administrator account with a registered WhatsApp number exists, an OTP was sent."
     }))))
 }
 

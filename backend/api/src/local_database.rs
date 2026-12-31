@@ -742,17 +742,33 @@ pub async fn serve(
         Ok(Json(serde_json::json!({"status":"ok","database":"sqlite"})))
     }
 
+    let pool = open(directory).await?;
+    let worker_pool = pool.clone();
+    let backup_pool = pool.clone();
+    let wa_pool = pool.clone();
+    let backup_dir = directory.to_path_buf();
+    let session_secret = load_or_create_session_secret(directory);
+    let staff_state = crate::sqlite_staff::StaffState {
+        pool: pool.clone(),
+        secret: session_secret.clone(),
+    };
+
     let kds_enabled = Arc::new(AtomicBool::new(load_kds_config(directory).lan_kds_enabled));
     let kds_flag_info = kds_enabled.clone();
     let kds_flag_save = kds_enabled.clone();
     let kds_flag_fallback = kds_enabled.clone();
     let kds_dir = directory.to_path_buf();
+    let lan_auth_state = staff_state.clone();
+    let kds_auth_state = staff_state.clone();
 
-    let lan_info = move || {
+    let lan_info = move |headers: axum::http::HeaderMap| {
         let enabled = kds_flag_info.load(Ordering::Relaxed);
+        let auth_state = lan_auth_state.clone();
         async move {
+            crate::sqlite_staff::authorize(&auth_state, &headers, &["ADMIN", "MANAGER"], None)
+                .await?;
             let ip = detect_lan_ipv4().unwrap_or_else(|| "127.0.0.1".to_string());
-            Json(serde_json::json!({
+            Ok::<_, crate::error::AppError>(Json(serde_json::json!({
                 "success": true,
                 "data": {
                     "lan_kds_enabled": enabled,
@@ -760,14 +776,17 @@ pub async fn serve(
                     "port": 3000,
                     "kds_url": format!("http://{ip}:3000/kds")
                 }
-            }))
+            })))
         }
     };
 
-    let save_kds = move |Json(payload): Json<KdsLanConfig>| {
+    let save_kds = move |headers: axum::http::HeaderMap, Json(payload): Json<KdsLanConfig>| {
         let flag = kds_flag_save.clone();
         let dir = kds_dir.clone();
+        let auth_state = kds_auth_state.clone();
         async move {
+            crate::sqlite_staff::authorize(&auth_state, &headers, &["ADMIN", "MANAGER"], None)
+                .await?;
             match save_kds_config(&dir, &payload) {
                 Ok(()) => {
                     flag.store(payload.lan_kds_enabled, Ordering::Relaxed);
@@ -782,10 +801,12 @@ pub async fn serve(
                         }
                     })))
                 }
-                Err(err) => Err((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(serde_json::json!({"error": {"message": err.to_string()}})),
-                )),
+                Err(err) => {
+                    tracing::error!("Failed to save KDS config: {err}");
+                    Err(crate::error::AppError::Internal(
+                        "Failed to save KDS configuration".to_string(),
+                    ))
+                }
             }
         }
     };
@@ -847,12 +868,6 @@ pub async fn serve(
         }
     };
 
-    let pool = open(directory).await?;
-    let worker_pool = pool.clone();
-    let backup_pool = pool.clone();
-    let wa_pool = pool.clone();
-    let backup_dir = directory.to_path_buf();
-    let session_secret = load_or_create_session_secret(directory);
     let staff = crate::sqlite_staff::routes_with_secret(pool.clone(), session_secret);
     let router = Router::new()
         .route("/api/v1/health", get(health))

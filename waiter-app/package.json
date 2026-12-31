@@ -10,6 +10,7 @@
     "expo-device": "~59.0.0",
     "expo-haptics": "~59.0.0",
     "expo-notifications": "~59.0.3",
+    "expo-secure-store": "~59.0.1",
     "expo-status-bar": "~59.0.0",
     "react": "19.3.0",
     "react-native": "0.89.1",

@@ -19,15 +19,17 @@ use sqlx::SqlitePool;
 use uuid::Uuid;
 
 #[derive(Clone)]
-pub(super) struct StaffState {
-    pub(super) pool: SqlitePool,
-    secret: String,
+pub(crate) struct StaffState {
+    pub(crate) pool: SqlitePool,
+    pub(crate) secret: String,
 }
 
 #[derive(Serialize, Deserialize)]
 struct Session {
     sub: String,
     exp: usize,
+    #[serde(default)]
+    tv: Option<i64>,
 }
 
 pub fn routes(pool: SqlitePool) -> Router {
@@ -121,7 +123,7 @@ async fn login(
     }
     check_login_throttle("sqlite", identifier)?;
 
-    let row = sqlx::query("SELECT id,restaurant_id,name,email,role,permissions,pin_hash,is_on_duty FROM users WHERE is_active=1 AND (login_id=? OR email=? COLLATE NOCASE) LIMIT 1")
+    let row = sqlx::query("SELECT id,restaurant_id,name,email,role,permissions,pin_hash,is_on_duty,token_version FROM users WHERE is_active=1 AND (login_id=? OR email=? COLLATE NOCASE) LIMIT 1")
         .bind(identifier).bind(identifier).fetch_optional(&state.pool).await?;
     let Some(row) = row else {
         record_login_failure("sqlite", identifier);
@@ -182,11 +184,13 @@ async fn login(
     )
     .await;
 
+    let token_version: i64 = row.get("token_version");
     let token = jsonwebtoken::encode(
         &Default::default(),
         &Session {
             sub: id.clone(),
             exp: (chrono::Utc::now() + chrono::Duration::hours(12)).timestamp() as usize,
+            tv: Some(token_version),
         },
         &jsonwebtoken::EncodingKey::from_secret(state.secret.as_bytes()),
     )
@@ -228,32 +232,42 @@ fn unauthorized() -> AppError {
     AppError::Unauthorized("Invalid staff credentials or expired session.".into())
 }
 
-pub(super) async fn identity(
+pub(crate) async fn identity(
     state: &StaffState,
     headers: &HeaderMap,
 ) -> Result<(String, String, String, String), AppError> {
     let session = checked_session(state, headers)?;
-    sqlx::query_as("SELECT id,email,role,restaurant_id FROM users WHERE id=? AND is_active=1")
-        .bind(session.sub)
-        .fetch_optional(&state.pool)
-        .await?
-        .ok_or_else(unauthorized)
+    let (id, email, role, rid, db_tv): (String, String, String, String, i64) = sqlx::query_as(
+        "SELECT id,email,role,restaurant_id,token_version FROM users WHERE id=? AND is_active=1",
+    )
+    .bind(session.sub)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(unauthorized)?;
+    if session.tv != Some(db_tv) {
+        return Err(unauthorized());
+    }
+    Ok((id, email, role, rid))
 }
 
-pub(super) async fn authorize(
+pub(crate) async fn authorize(
     state: &StaffState,
     headers: &HeaderMap,
     allowed_roles: &[&str],
     required_permission: Option<&str>,
 ) -> Result<(String, String, String, String), AppError> {
     let session = checked_session(state, headers)?;
-    let (id, label, role, rid, perms_json): (String, String, String, String, String) = sqlx::query_as(
-        "SELECT id,COALESCE(NULLIF(name,''),email),role,restaurant_id,COALESCE(permissions,'[]') FROM users WHERE id=? AND is_active=1",
-    )
-    .bind(session.sub)
-    .fetch_optional(&state.pool)
-    .await?
-    .ok_or_else(unauthorized)?;
+    let (id, label, role, rid, perms_json, db_tv): (String, String, String, String, String, i64) =
+        sqlx::query_as(
+            "SELECT id,COALESCE(NULLIF(name,''),email),role,restaurant_id,COALESCE(permissions,'[]'),token_version FROM users WHERE id=? AND is_active=1",
+        )
+        .bind(session.sub)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(unauthorized)?;
+    if session.tv != Some(db_tv) {
+        return Err(unauthorized());
+    }
 
     let role_upper = role.to_uppercase();
     if role_upper == "ADMIN"
@@ -291,11 +305,17 @@ async fn check_admin(
     headers: HeaderMap,
     Json(input): Json<VerifyAdminPasswordPayload>,
 ) -> Result<Json<Value>, AppError> {
-    let (_, _, _, rid) = identity(&state, &headers).await?;
-    let hash:Option<String>=sqlx::query_scalar("SELECT pin_hash FROM users WHERE restaurant_id=? AND role='ADMIN' AND is_active=1 AND pin_hash IS NOT NULL LIMIT 1").bind(rid).fetch_optional(&state.pool).await?;
-    Ok(Json(
-        json!({"success":true,"data":{"valid":hash.is_some_and(|h|verify_password(&h,&input.password))}}),
-    ))
+    let (actor_id, _, _, rid) =
+        authorize(&state, &headers, &["ADMIN", "MANAGER", "CASHIER"], None).await?;
+    check_login_throttle("verify-admin", &actor_id)?;
+    let hash: Option<String> = sqlx::query_scalar("SELECT pin_hash FROM users WHERE restaurant_id=? AND role='ADMIN' AND is_active=1 AND pin_hash IS NOT NULL LIMIT 1").bind(rid).fetch_optional(&state.pool).await?;
+    let valid = hash.is_some_and(|h| verify_password(&h, &input.password));
+    if valid {
+        clear_login_throttle("verify-admin", &actor_id);
+    } else {
+        record_login_failure("verify-admin", &actor_id);
+    }
+    Ok(Json(json!({"success":true,"data":{"valid":valid}})))
 }
 
 fn checked_session(state: &StaffState, headers: &HeaderMap) -> Result<Session, AppError> {
@@ -367,16 +387,27 @@ async fn forgot_password_request(
     State(state): State<StaffState>,
     Json(input): Json<ForgotPasswordRequestPayload>,
 ) -> Result<Json<Value>, AppError> {
-    let (admin_id, phone) = find_sqlite_admin(&state.pool, input.login_id.as_deref()).await?;
-    let phone = phone.ok_or_else(|| {
-        AppError::BadRequest(
-            "No WhatsApp mobile number is registered for this administrator.".into(),
-        )
-    })?;
-    let masked = issue_whatsapp_otp("sqlite", &admin_id, &phone).await?;
-    Ok(Json(
-        json!({"success": true, "data": {"sent": true, "masked_phone": masked}}),
-    ))
+    let key = input
+        .login_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("default");
+    check_login_throttle("forgot-pwd", key)?;
+    record_login_failure("forgot-pwd", key);
+
+    if let Ok((admin_id, Some(phone))) =
+        find_sqlite_admin(&state.pool, input.login_id.as_deref()).await
+    {
+        let _ = issue_whatsapp_otp("sqlite", &admin_id, &phone).await;
+    }
+    Ok(Json(json!({
+        "success": true,
+        "data": {
+            "sent": true,
+            "message": "If an active administrator account with a registered WhatsApp number exists, an OTP was sent."
+        }
+    })))
 }
 
 async fn forgot_password_verify(
@@ -402,7 +433,7 @@ async fn forgot_password_reset(
     verify_whatsapp_otp("sqlite", &admin_id, &input.otp, true)?;
 
     let hash = hash_password(new_password).map_err(AppError::Internal)?;
-    sqlx::query("UPDATE users SET pin_hash=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+    sqlx::query("UPDATE users SET pin_hash=?, token_version=token_version+1, updated_at=CURRENT_TIMESTAMP WHERE id=?")
         .bind(hash)
         .bind(admin_id)
         .execute(&state.pool)
@@ -519,5 +550,123 @@ mod tests {
         assert_eq!(success_count, 1);
 
         clear_login_throttle("sqlite", probe_id);
+    }
+
+    #[tokio::test]
+    async fn token_version_revokes_prior_jwt_and_check_admin_throttles() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations_sqlite")
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = StaffState {
+            pool: pool.clone(),
+            secret: Uuid::new_v4().to_string(),
+        };
+        let setup_res = setup(
+            State(state.clone()),
+            Json(LoginPayload {
+                login_id: "admin".into(),
+                password: "test-password-only".into(),
+                phone: Some("919876543210".into()),
+            }),
+        )
+        .await
+        .unwrap()
+        .0;
+        let admin_id = setup_res["data"]["user"]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let admin_token = setup_res["data"]["token"].as_str().unwrap().to_string();
+        let mut admin_headers = HeaderMap::new();
+        admin_headers.insert(
+            "authorization",
+            format!("Bearer {admin_token}").parse().unwrap(),
+        );
+
+        // Create a waiter account and verify WAITER cannot probe check_admin
+        let waiter_id = Uuid::new_v4().to_string();
+        let waiter_hash = hash_password("waiter-pass-123").unwrap();
+        sqlx::query(
+            "INSERT INTO users(id,restaurant_id,email,name,role,pin_hash,login_id) VALUES(?,?,?,?,?,?,?)",
+        )
+        .bind(&waiter_id)
+        .bind(Uuid::from_u128(1).to_string())
+        .bind("w@localhost")
+        .bind("Waiter")
+        .bind("WAITER")
+        .bind(waiter_hash)
+        .bind("waiter1")
+        .execute(&pool)
+        .await
+        .unwrap();
+        let waiter_res = login(
+            State(state.clone()),
+            Json(LoginPayload {
+                login_id: "waiter1".into(),
+                password: "waiter-pass-123".into(),
+                phone: None,
+            }),
+        )
+        .await
+        .unwrap()
+        .0;
+        let mut waiter_headers = HeaderMap::new();
+        waiter_headers.insert(
+            "authorization",
+            format!("Bearer {}", waiter_res["data"]["token"].as_str().unwrap())
+                .parse()
+                .unwrap(),
+        );
+        let forbidden = check_admin(
+            State(state.clone()),
+            waiter_headers,
+            Json(VerifyAdminPasswordPayload {
+                password: "wrong".into(),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(forbidden, AppError::Forbidden(_)));
+
+        // Admin check_admin throttles after 5 bad guesses
+        clear_login_throttle("verify-admin", &admin_id);
+        for _ in 0..5 {
+            let ok_res = check_admin(
+                State(state.clone()),
+                admin_headers.clone(),
+                Json(VerifyAdminPasswordPayload {
+                    password: "wrong".into(),
+                }),
+            )
+            .await
+            .unwrap()
+            .0;
+            assert_eq!(ok_res["data"]["valid"], false);
+        }
+        let throttled = check_admin(
+            State(state.clone()),
+            admin_headers.clone(),
+            Json(VerifyAdminPasswordPayload {
+                password: "wrong".into(),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(throttled, AppError::TooManyRequests(_)));
+        clear_login_throttle("verify-admin", &admin_id);
+
+        // Incrementing token_version revokes prior admin JWT
+        sqlx::query("UPDATE users SET token_version = token_version + 1 WHERE id = ?")
+            .bind(&admin_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(me(State(state), admin_headers).await.is_err());
     }
 }

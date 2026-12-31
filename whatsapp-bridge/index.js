@@ -200,6 +200,10 @@ const server = http.createServer(async (req, res) => {
         }
       }
       if (url.pathname === '/logout' && role !== 'ADMIN') { res.writeHead(403).end(); return; }
+      if (url.pathname === '/send' && !['ADMIN', 'MANAGER', 'CASHIER'].includes(role)) {
+        res.writeHead(403).end();
+        return;
+      }
       if (url.pathname === '/status' && role !== 'ADMIN') {
         res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: connectionStatus, qr: null, phone: null, name: null }));
         return;

@@ -149,7 +149,7 @@ async fn update(
         .map(|v| hash_password(v.trim()))
         .transpose()
         .map_err(AppError::Internal)?;
-    let row=sqlx::query(&format!("UPDATE users SET name=coalesce(?1,name),role=coalesce(?2,role),login_id=coalesce(?3,login_id),email=coalesce(?4,email),phone=coalesce(?5,phone),pin_hash=coalesce(?6,pin_hash),shift=coalesce(?7,shift),assigned_section=coalesce(?8,assigned_section),is_active=coalesce(?9,is_active),monthly_salary_paise=coalesce(?10,monthly_salary_paise),payroll_cycle_start_day=coalesce(?11,payroll_cycle_start_day),permissions=coalesce(?12,permissions),updated_at=CURRENT_TIMESTAMP WHERE id=?13 AND restaurant_id=?14 AND (role!='ADMIN' OR is_active=0 OR (coalesce(?2,role)='ADMIN' AND coalesce(?9,is_active)=1) OR EXISTS(SELECT 1 FROM users u WHERE u.restaurant_id=?14 AND u.id!=?13 AND u.role='ADMIN' AND u.is_active=1)) RETURNING {COLUMNS}"))
+    let row=sqlx::query(&format!("UPDATE users SET name=coalesce(?1,name),role=coalesce(?2,role),login_id=coalesce(?3,login_id),email=coalesce(?4,email),phone=coalesce(?5,phone),pin_hash=coalesce(?6,pin_hash),token_version=CASE WHEN ?6 IS NOT NULL THEN token_version+1 ELSE token_version END,shift=coalesce(?7,shift),assigned_section=coalesce(?8,assigned_section),is_active=coalesce(?9,is_active),monthly_salary_paise=coalesce(?10,monthly_salary_paise),payroll_cycle_start_day=coalesce(?11,payroll_cycle_start_day),permissions=coalesce(?12,permissions),updated_at=CURRENT_TIMESTAMP WHERE id=?13 AND restaurant_id=?14 AND (role!='ADMIN' OR is_active=0 OR (coalesce(?2,role)='ADMIN' AND coalesce(?9,is_active)=1) OR EXISTS(SELECT 1 FROM users u WHERE u.restaurant_id=?14 AND u.id!=?13 AND u.role='ADMIN' AND u.is_active=1)) RETURNING {COLUMNS}"))
  .bind(req.name).bind(req.role.map(|r|r.to_uppercase())).bind(req.login_id).bind(req.email).bind(req.phone).bind(hash).bind(req.shift).bind(req.assigned_section).bind(req.is_active).bind(req.monthly_salary_paise).bind(req.payroll_cycle_start_day).bind(req.permissions.map(|v|json!(v).to_string())).bind(&id).bind(&rid).fetch_optional(&s.pool).await?.ok_or_else(||bad("Unknown staff account or last active administrator"))?;
     let updated = safe(row)?;
     log_activity(
@@ -721,7 +721,7 @@ async fn update_my_password(
 
     let new_hash = hash_password(new_pw).map_err(AppError::Internal)?;
     sqlx::query(
-        "UPDATE users SET pin_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND restaurant_id = ?",
+        "UPDATE users SET pin_hash = ?, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND restaurant_id = ?",
     )
     .bind(new_hash)
     .bind(&staff_id)
