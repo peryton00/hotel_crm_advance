@@ -477,6 +477,33 @@ async fn pay(
     )
     .await
 }
+fn broadcast_settled_order(order: &Value) {
+    crate::ws::broadcast_new_order(order);
+    if order["payment_status"].as_str() == Some("PAID") {
+        if let Some(oid) = order["id"].as_str().and_then(|s| Uuid::parse_str(s).ok()) {
+            let table_id = order["table_id"]
+                .as_str()
+                .and_then(|s| Uuid::parse_str(s).ok());
+            let table_number = order["table_number"].as_str().map(str::to_string);
+            crate::ws::broadcast_order_status(
+                oid,
+                table_id,
+                table_number.clone(),
+                "COMPLETED",
+                Some("PAID"),
+            );
+            if let Some(tid) = table_id {
+                crate::ws::broadcast_table_waiter_assigned(
+                    tid,
+                    table_number.as_deref().unwrap_or(""),
+                    None,
+                    None,
+                );
+            }
+        }
+    }
+}
+
 async fn settle_payment(
     s: StaffState,
     h: HeaderMap,
@@ -499,7 +526,7 @@ async fn settle_payment(
     let order = snapshot(&mut tx, &rid, &id).await?;
     tx.commit().await?;
     crate::sync::sqlite::table_committed();
-    crate::ws::broadcast_new_order(&order);
+    broadcast_settled_order(&order);
     ok(payment)
 }
 
@@ -639,7 +666,7 @@ async fn settle_session(
     tx.commit().await?;
     crate::sync::sqlite::table_committed();
     for order in &orders {
-        crate::ws::broadcast_new_order(order);
+        broadcast_settled_order(order);
     }
     ok(receipt)
 }
@@ -805,7 +832,18 @@ async fn record_payment(
     } else {
         method
     };
-    sqlx::query("UPDATE orders SET status='COMPLETED',payment_status='PAID',payment_method=?,settled_at=?,updated_at=? WHERE id=?").bind(&method).bind(&now).bind(&now).bind(&id).execute(&mut *db).await?;
+    sqlx::query(
+        "UPDATE orders SET status='COMPLETED',payment_status='PAID',payment_method=?,settled_at=?,updated_at=?,
+         assigned_waiter_id=COALESCE(assigned_waiter_id,server_staff_id,(SELECT assigned_waiter_id FROM tables WHERE id=orders.table_id AND restaurant_id=orders.restaurant_id)),
+         server_staff_id=COALESCE(server_staff_id,assigned_waiter_id,(SELECT assigned_waiter_id FROM tables WHERE id=orders.table_id AND restaurant_id=orders.restaurant_id))
+         WHERE id=?",
+    )
+    .bind(&method)
+    .bind(&now)
+    .bind(&now)
+    .bind(&id)
+    .execute(&mut *db)
+    .await?;
     let restaurant = record(
         sqlx::query("SELECT name,gstin,fssai_license,address FROM restaurants WHERE id=?")
             .bind(rid)

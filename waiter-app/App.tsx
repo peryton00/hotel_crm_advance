@@ -177,9 +177,23 @@ function WaiterAppShell() {
       } else if (eventName === 'SERVICE_REQUEST_UPDATED') {
         void syncPendingAlerts();
       } else if (eventName === 'ORDER_STATUS_CHANGED') {
-        if (!isOnDuty) return;
         const status = String(evt.status || '').toUpperCase();
+        const payStatus = String(evt.payment_status || '').toUpperCase();
         const assigned = evt.assigned_waiter_id ? String(evt.assigned_waiter_id) : null;
+        if (payStatus === 'PAID' || status === 'COMPLETED') {
+          void syncPendingAlerts();
+          if (!isOnDuty) return;
+          if (!assigned || assigned === session.user.id) {
+            const tableLabel = evt.table_number ? `Table ${evt.table_number}` : 'Table';
+            const title = `Payment Settled · ${tableLabel}`;
+            const body = `${tableLabel} bill paid — table is now free`;
+            triggerHaptic('success');
+            pushDynamicBanner(title, body, 'info', 'tables');
+            void showLocalWaiterNotification(title, body, { tab: 'tables' });
+          }
+          return;
+        }
+        if (!isOnDuty) return;
         if (status === 'READY' && (!assigned || assigned === session.user.id)) {
           const tableLabel = evt.table_number ? `Table ${evt.table_number}` : 'Kitchen Order';
           const title = `Order Ready · ${tableLabel}`;

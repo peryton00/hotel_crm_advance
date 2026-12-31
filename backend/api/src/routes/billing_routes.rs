@@ -46,7 +46,29 @@ pub async fn settle_order(
     )
     .await?;
 
-    crate::ws::broadcast_order_status(order_id, None, None, "COMPLETED", Some("PAID"));
+    let order_table: Option<(Option<Uuid>, Option<String>)> = sqlx::query_as(
+        "SELECT o.table_id, COALESCE(t.table_number, t.number) FROM orders o LEFT JOIN tables t ON t.id = o.table_id WHERE o.id = $1 AND o.restaurant_id = $2",
+    )
+    .bind(order_id)
+    .bind(tenant.restaurant_id)
+    .fetch_optional(&pool)
+    .await?;
+    let (table_id, table_number) = order_table.unwrap_or((None, None));
+    crate::ws::broadcast_order_status(
+        order_id,
+        table_id,
+        table_number.clone(),
+        "COMPLETED",
+        Some("PAID"),
+    );
+    if let Some(tid) = table_id {
+        crate::ws::broadcast_table_waiter_assigned(
+            tid,
+            table_number.as_deref().unwrap_or(""),
+            None,
+            None,
+        );
+    }
 
     Ok(Json(ApiResponse::with_message(
         payment,
