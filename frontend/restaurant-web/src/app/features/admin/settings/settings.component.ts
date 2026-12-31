@@ -9660,11 +9660,17 @@ export class SettingsComponent implements OnInit {
   readonly kdsUrlCopied = signal<boolean>(false);
   readonly kdsRuleCopied = signal<boolean>(false);
 
+  private lanAuthHeaders(): Record<string, string> {
+    const token =
+      typeof localStorage !== 'undefined' ? localStorage.getItem('sb-access-token') || '' : '';
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }
+
   loadLanKdsInfo(): void {
     this.http
       .get<{
         data?: { lan_kds_enabled?: boolean; kds_url?: string };
-      }>(`${environment.apiBaseUrl}/system/lan-info`)
+      }>(`${environment.apiBaseUrl}/system/lan-info`, { headers: this.lanAuthHeaders() })
       .subscribe({
         next: (res) => {
           const d = res?.data;
@@ -9684,9 +9690,13 @@ export class SettingsComponent implements OnInit {
     this.http
       .post<{
         data?: { lan_kds_enabled?: boolean; kds_url?: string };
-      }>(`${environment.apiBaseUrl}/system/kds-config`, {
-        lan_kds_enabled: this.lanKdsEnabled(),
-      })
+      }>(
+        `${environment.apiBaseUrl}/system/kds-config`,
+        {
+          lan_kds_enabled: this.lanKdsEnabled(),
+        },
+        { headers: this.lanAuthHeaders() },
+      )
       .subscribe({
         next: (res) => {
           this.isSavingKds.set(false);

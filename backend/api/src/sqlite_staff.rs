@@ -244,7 +244,7 @@ pub(crate) async fn identity(
     .fetch_optional(&state.pool)
     .await?
     .ok_or_else(unauthorized)?;
-    if session.tv != Some(db_tv) {
+    if session.tv.unwrap_or(1) != db_tv {
         return Err(unauthorized());
     }
     Ok((id, email, role, rid))
@@ -265,7 +265,7 @@ pub(crate) async fn authorize(
         .fetch_optional(&state.pool)
         .await?
         .ok_or_else(unauthorized)?;
-    if session.tv != Some(db_tv) {
+    if session.tv.unwrap_or(1) != db_tv {
         return Err(unauthorized());
     }
 
