@@ -689,6 +689,7 @@ async fn set_duty_status(
         .bind(&rid)
         .execute(&s.pool)
         .await?;
+    crate::ws::broadcast_staff_duty_changed(&staff_id, req.is_on_duty);
     ok(json!({ "staff_id": staff_id, "is_on_duty": req.is_on_duty }))
 }
 

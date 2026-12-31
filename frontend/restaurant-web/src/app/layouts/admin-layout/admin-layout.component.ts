@@ -542,6 +542,35 @@ import { WhatsAppBridgeService } from '../../core/services/whatsapp-bridge.servi
               </div>
             </div>
           </header>
+
+          @if (showActiveWaitersBar()) {
+            <div class="active-waiters-strip" role="region" aria-label="Currently active waiters">
+              <div class="aw-label">
+                <span class="aw-live-dot" aria-hidden="true"></span>
+                <span>Active Waiters ({{ activeWaiters().length }})</span>
+              </div>
+              <div class="aw-list">
+                @if (activeWaiters().length === 0) {
+                  <span class="aw-empty">No floor waiters currently on duty</span>
+                } @else {
+                  @for (w of activeWaiters(); track w.id) {
+                    <a
+                      routerLink="/admin/tables"
+                      class="aw-pill"
+                      [title]="w.name + ' (' + w.role + ')'"
+                    >
+                      <span class="aw-avatar">{{ w.initials }}</span>
+                      <span class="aw-name">{{ w.name }}</span>
+                      <span class="aw-role">{{ w.role }}</span>
+                      <span class="aw-tables" [class.has-tables]="w.tableLabels.length > 0">
+                        {{ w.tableLabels.length > 0 ? w.tableLabels.join(', ') : 'Free' }}
+                      </span>
+                    </a>
+                  }
+                }
+              </div>
+            </div>
+          }
         }
 
         <!-- 5-State Connectivity & Sync Notification Banner -->
@@ -2386,6 +2415,109 @@ import { WhatsAppBridgeService } from '../../core/services/whatsapp-bridge.servi
           opacity: 1;
         }
       }
+
+      .active-waiters-strip {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 7px 20px;
+        background: var(--color-surface);
+        border-bottom: 1px solid var(--color-border);
+        overflow-x: auto;
+      }
+
+      .aw-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        flex-shrink: 0;
+        font-size: 0.74rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--color-text-secondary);
+      }
+
+      .aw-live-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: var(--color-success);
+        box-shadow: 0 0 0 3px var(--color-success-bg);
+      }
+
+      .aw-list {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: nowrap;
+      }
+
+      .aw-empty {
+        font-size: 0.78rem;
+        color: var(--color-text-muted);
+      }
+
+      .aw-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px 4px 5px;
+        border-radius: 999px;
+        border: 1px solid var(--color-border);
+        background: var(--color-background);
+        color: var(--color-text-primary);
+        text-decoration: none;
+        font-size: 0.78rem;
+        white-space: nowrap;
+        transition:
+          border-color 140ms ease,
+          background-color 140ms ease;
+
+        &:hover {
+          border-color: var(--color-crimson);
+          background: var(--color-surface-hover);
+        }
+      }
+
+      .aw-avatar {
+        width: 22px;
+        height: 22px;
+        border-radius: 999px;
+        background: var(--color-crimson-subtle);
+        color: var(--color-crimson);
+        font-size: 0.66rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .aw-name {
+        font-weight: 700;
+      }
+
+      .aw-role {
+        font-size: 0.68rem;
+        font-weight: 600;
+        color: var(--color-text-muted);
+      }
+
+      .aw-tables {
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: var(--color-surface);
+        color: var(--color-text-muted);
+        border: 1px solid var(--color-border);
+
+        &.has-tables {
+          background: var(--color-success-bg);
+          color: var(--color-success);
+          border-color: transparent;
+        }
+      }
     `,
   ],
 })
@@ -2544,6 +2676,41 @@ export class AdminLayoutComponent {
 
   isSyncing = computed(() => {
     return this.syncState() === 'SYNCING';
+  });
+
+  showActiveWaitersBar = computed(() => {
+    return this.auth.isAuthenticated() && this.auth.canAccess('staff') && !this.isKioskMode();
+  });
+
+  activeWaiters = computed(() => {
+    const floorRoles = new Set(['WAITER', 'CAPTAIN', 'STAFF']);
+    const tables = this.mock.tables();
+    return this.mock
+      .staffMembers()
+      .filter(
+        (m) =>
+          m.status === 'ACTIVE' &&
+          m.isOnDuty !== false &&
+          floorRoles.has((m.role || '').toUpperCase()),
+      )
+      .map((m) => {
+        const initials = (m.name || 'W')
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((p) => p[0]?.toUpperCase() || '')
+          .join('');
+        const tableLabels = tables
+          .filter((t) => t.assignedWaiterId === m.id)
+          .map((t) => `T${t.number}`);
+        return {
+          id: m.id,
+          name: m.name,
+          role: m.role,
+          initials: initials || 'W',
+          tableLabels,
+        };
+      });
   });
 
   restaurant = this.mock.restaurant;

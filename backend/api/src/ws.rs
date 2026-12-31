@@ -161,6 +161,19 @@ pub fn broadcast_menu_availability(item_id: Uuid, is_available: bool) {
     }
 }
 
+/// Broadcast waiter on-duty / off-duty status changes to Admin CRM & LAN terminals
+pub fn broadcast_staff_duty_changed(staff_id: &str, is_on_duty: bool) {
+    let payload = serde_json::json!({
+        "event": "STAFF_DUTY_CHANGED",
+        "staff_id": staff_id,
+        "is_on_duty": is_on_duty,
+        "updated_at": chrono::Utc::now(),
+    });
+    if let Ok(json) = serde_json::to_string(&payload) {
+        broadcast_str(&json);
+    }
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ServiceRequestBroadcast {
     pub event: &'static str,

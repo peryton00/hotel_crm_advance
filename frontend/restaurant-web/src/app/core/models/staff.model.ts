@@ -1,6 +1,7 @@
 export type StaffRole =
   | 'ADMIN'
   | 'STAFF'
+  | 'WAITER'
   | 'EXECUTIVE_CHEF'
   | 'SOUS_CHEF'
   | 'MANAGER'
@@ -18,6 +19,7 @@ export interface StaffMember {
   phone: string;
   shift: string;
   status: 'ACTIVE' | 'ON_LEAVE' | 'INACTIVE';
+  isOnDuty?: boolean;
   assignedSection?: string;
   loginId?: string;
   password?: string;

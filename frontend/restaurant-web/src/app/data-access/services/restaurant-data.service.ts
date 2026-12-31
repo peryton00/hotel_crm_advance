@@ -1028,6 +1028,7 @@ export class RestaurantDataService {
             phone: s.phone || '',
             shift: s.shift || 'General Shift',
             status: s.is_active ? ('ACTIVE' as any) : ('INACTIVE' as any),
+            isOnDuty: s.is_on_duty !== false && s.is_on_duty !== 0,
             assignedSection: s.assigned_section || 'Main Dining Floor',
             loginId:
               s.login_id ||
@@ -1180,6 +1181,7 @@ export class RestaurantDataService {
           phone: s.phone || '',
           shift: s.shift || 'General Shift',
           status: s.is_active ? ('ACTIVE' as any) : ('INACTIVE' as any),
+          isOnDuty: s.is_on_duty !== false && s.is_on_duty !== 0,
           assignedSection: s.assigned_section || 'Main Dining Floor',
           loginId:
             s.login_id ||
@@ -3157,6 +3159,15 @@ export class RestaurantDataService {
               }
             : o,
         ),
+      );
+      return;
+    }
+    if (raw.event === 'STAFF_DUTY_CHANGED' || raw.type === 'STAFF_DUTY_CHANGED') {
+      const sid = raw.staff_id || raw.staffId;
+      if (!sid) return;
+      const isOnDuty = raw.is_on_duty !== false && raw.is_on_duty !== 0;
+      this.staffMembers.set(
+        this.staffMembers().map((m) => (m.id === sid ? { ...m, isOnDuty } : m)),
       );
       return;
     }

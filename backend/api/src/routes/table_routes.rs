@@ -813,6 +813,8 @@ pub async fn set_duty_status(
     .execute(&pool)
     .await?;
 
+    crate::ws::broadcast_staff_duty_changed(&staff_id.to_string(), req.is_on_duty);
+
     Ok(Json(ApiResponse::success(json!({
         "staff_id": staff_id,
         "is_on_duty": req.is_on_duty,
