@@ -1,5 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  AppState,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,11 +16,19 @@ import {
   clearSession,
   deletePushToken,
   getSavedSession,
+  listServiceRequests,
   RestaurantTable,
   setDutyStatus,
+  subscribeToEvents,
   updateSessionUser,
 } from './src/api';
-import { configureAndRegisterPush } from './src/push';
+import {
+  configureAndRegisterPush,
+  showLocalWaiterNotification,
+  startAttentionVibration,
+  stopAttentionVibration,
+  triggerHaptic,
+} from './src/push';
 import { AccountScreen } from './src/screens/AccountScreen';
 import { AlertsScreen } from './src/screens/AlertsScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -38,8 +54,41 @@ function WaiterAppShell() {
   const [activeTab, setActiveTab] = useState<TabKey>('alerts');
   const [showAccount, setShowAccount] = useState(false);
   const [activeAlertCount, setActiveAlertCount] = useState(0);
+  const [pendingAlertCount, setPendingAlertCount] = useState(0);
   const [selectedOrderTableId, setSelectedOrderTableId] = useState<string | null>(null);
   const [dutyBusy, setDutyBusy] = useState(false);
+  const [liveBanner, setLiveBanner] = useState<{
+    id: number;
+    title: string;
+    body: string;
+    tone: 'ready' | 'urgent' | 'info';
+    targetTab: TabKey;
+  } | null>(null);
+  const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isOnDuty = session?.user.is_on_duty ?? true;
+
+  const pushDynamicBanner = useCallback(
+    (title: string, body: string, tone: 'ready' | 'urgent' | 'info', targetTab: TabKey) => {
+      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+      setLiveBanner({ id: Date.now(), title, body, tone, targetTab });
+      bannerTimerRef.current = setTimeout(() => {
+        setLiveBanner(null);
+      }, 5000);
+    },
+    []
+  );
+
+  const syncPendingAlerts = useCallback(async () => {
+    if (!session) return;
+    try {
+      const items = await listServiceRequests('ACTIVE');
+      setActiveAlertCount(items.length);
+      setPendingAlertCount(items.filter((a) => a.status === 'PENDING').length);
+    } catch {
+      // Ignore transient poll errors
+    }
+  }, [session]);
 
   useEffect(() => {
     void getSavedSession().then((saved) => {
@@ -49,9 +98,100 @@ function WaiterAppShell() {
       }
       setBooting(false);
     });
+    return () => {
+      stopAttentionVibration();
+      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+    };
   }, []);
 
+  useEffect(() => {
+    if (!session || !isOnDuty || pendingAlertCount <= 0) {
+      stopAttentionVibration();
+      return;
+    }
+    startAttentionVibration();
+    return () => {
+      stopAttentionVibration();
+    };
+  }, [session, isOnDuty, pendingAlertCount]);
+
+  useEffect(() => {
+    if (!session) return;
+    void syncPendingAlerts();
+    const unsub = subscribeToEvents((evt) => {
+      const eventName = String(evt.event || '');
+      if (eventName === 'SERVICE_REQUEST_CREATED') {
+        void syncPendingAlerts();
+        if (!isOnDuty) return;
+        const sr = (evt.service_request || {}) as Record<string, unknown>;
+        const assigned = sr.assigned_waiter_id ? String(sr.assigned_waiter_id) : null;
+        if (assigned && assigned !== session.user.id) return;
+        const reqType = String(sr.request_type || 'CUSTOM');
+        const tableLabel = sr.table_number ? `Table ${sr.table_number}` : 'Floor Table';
+        const title =
+          reqType === 'ORDER_READY'
+            ? `Order Ready · ${tableLabel}`
+            : reqType === 'BILL'
+            ? `Bill Requested · ${tableLabel}`
+            : `${reqType.replace(/_/g, ' ')} · ${tableLabel}`;
+        const body =
+          typeof sr.note === 'string' && sr.note.trim()
+            ? sr.note.trim()
+            : `${tableLabel} needs your attention`;
+        triggerHaptic('warning');
+        pushDynamicBanner(title, body, reqType === 'ORDER_READY' ? 'ready' : 'urgent', 'alerts');
+        void showLocalWaiterNotification(title, body, { tab: 'alerts' });
+      } else if (eventName === 'SERVICE_REQUEST_UPDATED') {
+        void syncPendingAlerts();
+      } else if (eventName === 'ORDER_STATUS_CHANGED') {
+        if (!isOnDuty) return;
+        const status = String(evt.status || '').toUpperCase();
+        const assigned = evt.assigned_waiter_id ? String(evt.assigned_waiter_id) : null;
+        if (status === 'READY' && (!assigned || assigned === session.user.id)) {
+          const tableLabel = evt.table_number ? `Table ${evt.table_number}` : 'Kitchen Order';
+          const title = `Order Ready · ${tableLabel}`;
+          const body = 'Kitchen marked order ready for pickup';
+          triggerHaptic('success');
+          pushDynamicBanner(title, body, 'ready', 'tables');
+          void showLocalWaiterNotification(title, body, { tab: 'tables' });
+        }
+      } else if (eventName === 'ORDER_CREATED') {
+        if (!isOnDuty) return;
+        const ord = (evt.order || evt) as Record<string, unknown>;
+        const assigned = ord.assigned_waiter_id ? String(ord.assigned_waiter_id) : null;
+        if (assigned && assigned === session.user.id) {
+          const ordNum = String(ord.order_number || '').slice(0, 10);
+          const tableLabel = ord.table_number ? `Table ${ord.table_number}` : 'New Order';
+          const title = `New Order · ${tableLabel}`;
+          const body = `Order #${ordNum} arrived`;
+          triggerHaptic('tap');
+          pushDynamicBanner(title, body, 'info', 'tables');
+          void showLocalWaiterNotification(title, body, { tab: 'tables' });
+        }
+      } else if (eventName === 'TABLE_WAITER_ASSIGNED') {
+        if (!isOnDuty) return;
+        const assigned = evt.assigned_waiter_id ? String(evt.assigned_waiter_id) : null;
+        if (assigned === session.user.id) {
+          const tableLabel = evt.table_number ? `Table ${evt.table_number}` : 'Table';
+          const title = `Assigned · ${tableLabel}`;
+          const body = 'You are now assigned to handle this table';
+          triggerHaptic('success');
+          pushDynamicBanner(title, body, 'info', 'tables');
+          void showLocalWaiterNotification(title, body, { tab: 'tables' });
+        }
+      }
+    });
+    const appSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') void syncPendingAlerts();
+    });
+    return () => {
+      unsub();
+      appSub.remove();
+    };
+  }, [session, isOnDuty, syncPendingAlerts, pushDynamicBanner]);
+
   async function handleLogout() {
+    stopAttentionVibration();
     await deletePushToken().catch(() => undefined);
     await clearSession();
     setSession(null);
@@ -62,6 +202,7 @@ function WaiterAppShell() {
   async function handleToggleDuty() {
     if (!session || dutyBusy) return;
     const nextDuty = !(session.user.is_on_duty ?? true);
+    triggerHaptic('tap');
     setDutyBusy(true);
     try {
       const res = await setDutyStatus(nextDuty);
@@ -69,8 +210,13 @@ function WaiterAppShell() {
       setSession((prev) =>
         updated ?? (prev ? { ...prev, user: { ...prev.user, is_on_duty: res.is_on_duty } } : prev)
       );
-    } catch {
-      // Keep current duty state if request fails
+      triggerHaptic('success');
+    } catch (err) {
+      triggerHaptic('error');
+      const msg = err instanceof Error ? err.message : 'Failed to update duty status';
+      if (!nextDuty) {
+        Alert.alert('Cannot Go Off Duty', msg);
+      }
     } finally {
       setDutyBusy(false);
     }
@@ -145,7 +291,10 @@ function WaiterAppShell() {
                   </Text>
                 </Pressable>
                 <Pressable
-                  onPress={() => setShowAccount((v) => !v)}
+                  onPress={() => {
+                    triggerHaptic('tap');
+                    setShowAccount((v) => !v);
+                  }}
                   accessibilityLabel={showAccount ? 'Close account' : 'Open account'}
                   style={({ pressed }) => [
                     styles.iconBtn,
@@ -165,6 +314,54 @@ function WaiterAppShell() {
               </View>
             </View>
 
+            {liveBanner ? (
+              <Pressable
+                onPress={() => {
+                  triggerHaptic('tap');
+                  setShowAccount(false);
+                  setActiveTab(liveBanner.targetTab);
+                  setLiveBanner(null);
+                }}
+                style={({ pressed }) => [
+                  styles.liveBanner,
+                  liveBanner.tone === 'ready' && styles.liveBannerReady,
+                  liveBanner.tone === 'urgent' && styles.liveBannerUrgent,
+                  pressed && shared.pressed,
+                ]}
+              >
+                <View style={styles.liveBannerIcon}>
+                  <Ionicons
+                    name={
+                      liveBanner.tone === 'ready'
+                        ? 'checkmark-done-circle'
+                        : liveBanner.tone === 'urgent'
+                        ? 'notifications'
+                        : 'sparkles'
+                    }
+                    size={18}
+                    color="#FFFFFF"
+                  />
+                </View>
+                <View style={styles.liveBannerTextWrap}>
+                  <Text style={styles.liveBannerTitle} numberOfLines={1}>
+                    {liveBanner.title}
+                  </Text>
+                  <Text style={styles.liveBannerBody} numberOfLines={1}>
+                    {liveBanner.body}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    setLiveBanner(null);
+                  }}
+                  hitSlop={8}
+                >
+                  <Ionicons name="close" size={16} color="rgba(255,255,255,0.8)" />
+                </Pressable>
+              </Pressable>
+            ) : null}
+
             <View style={styles.body}>
               {showAccount ? (
                 <AccountScreen
@@ -173,7 +370,10 @@ function WaiterAppShell() {
                   onSignOut={handleLogout}
                 />
               ) : activeTab === 'alerts' ? (
-                <AlertsScreen onActiveCountChange={setActiveAlertCount} />
+                <AlertsScreen
+                  onActiveCountChange={setActiveAlertCount}
+                  onPendingCountChange={setPendingAlertCount}
+                />
               ) : activeTab === 'tables' ? (
                 <TablesScreen user={session.user} onOrderForTable={handleOrderForTable} />
               ) : (
@@ -184,6 +384,7 @@ function WaiterAppShell() {
             <View style={styles.tabBar}>
               <Pressable
                 onPress={() => {
+                  triggerHaptic('tap');
                   setShowAccount(false);
                   setActiveTab('alerts');
                 }}
@@ -223,6 +424,7 @@ function WaiterAppShell() {
 
               <Pressable
                 onPress={() => {
+                  triggerHaptic('tap');
                   setShowAccount(false);
                   setActiveTab('tables');
                 }}
@@ -249,6 +451,7 @@ function WaiterAppShell() {
 
               <Pressable
                 onPress={() => {
+                  triggerHaptic('tap');
                   setShowAccount(false);
                   setActiveTab('order');
                 }}
@@ -326,6 +529,36 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: 'center',
     },
     body: { flex: 1 },
+    liveBanner: {
+      marginHorizontal: 12,
+      marginTop: 8,
+      marginBottom: 2,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 12,
+      backgroundColor: colors.primary,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      shadowColor: '#000',
+      shadowOpacity: 0.14,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 3 },
+      elevation: 4,
+    },
+    liveBannerReady: { backgroundColor: colors.success },
+    liveBannerUrgent: { backgroundColor: colors.urgent },
+    liveBannerIcon: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: 'rgba(255,255,255,0.2)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    liveBannerTextWrap: { flex: 1 },
+    liveBannerTitle: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+    liveBannerBody: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '500', marginTop: 1 },
     tabBar: {
       flexDirection: 'row',
       backgroundColor: colors.card,

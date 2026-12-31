@@ -18,10 +18,12 @@ import {
   subscribeToEvents,
 } from '../api';
 import { ThemeColors, useTheme } from '../theme';
+import { triggerHaptic } from '../push';
 import { formatElapsed, getElapsedSeconds, isUrgentAlert } from '../utils';
 
 interface AlertsScreenProps {
   onActiveCountChange?: (count: number) => void;
+  onPendingCountChange?: (count: number) => void;
 }
 
 const REQUEST_LABELS: Record<string, string> = {
@@ -42,7 +44,7 @@ const REQUEST_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   CUSTOM: 'chatbubble-ellipses-outline',
 };
 
-export function AlertsScreen({ onActiveCountChange }: AlertsScreenProps) {
+export function AlertsScreen({ onActiveCountChange, onPendingCountChange }: AlertsScreenProps) {
   const { colors, shared } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [alerts, setAlerts] = useState<ServiceRequest[]>([]);
@@ -57,6 +59,7 @@ export function AlertsScreen({ onActiveCountChange }: AlertsScreenProps) {
       const items = await listServiceRequests('ACTIVE');
       setAlerts(items);
       onActiveCountChange?.(items.length);
+      onPendingCountChange?.(items.filter((a) => a.status === 'PENDING').length);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load alerts');
@@ -64,7 +67,7 @@ export function AlertsScreen({ onActiveCountChange }: AlertsScreenProps) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [onActiveCountChange]);
+  }, [onActiveCountChange, onPendingCountChange]);
 
   useEffect(() => {
     void fetchAlerts();
@@ -90,14 +93,18 @@ export function AlertsScreen({ onActiveCountChange }: AlertsScreenProps) {
   }, [fetchAlerts]);
 
   async function handleAck(item: ServiceRequest) {
+    triggerHaptic('success');
     setBusyId(item.id);
-    setAlerts((prev) =>
-      prev.map((a) => (a.id === item.id ? { ...a, status: 'ACKNOWLEDGED' } : a))
-    );
+    setAlerts((prev) => {
+      const next = prev.map((a) => (a.id === item.id ? { ...a, status: 'ACKNOWLEDGED' } : a));
+      onPendingCountChange?.(next.filter((a) => a.status === 'PENDING').length);
+      return next;
+    });
     try {
       await ackServiceRequest(item.id);
       await fetchAlerts();
     } catch (err) {
+      triggerHaptic('error');
       setError(err instanceof Error ? err.message : 'Could not acknowledge');
       await fetchAlerts();
     } finally {
@@ -106,12 +113,19 @@ export function AlertsScreen({ onActiveCountChange }: AlertsScreenProps) {
   }
 
   async function handleDone(item: ServiceRequest) {
+    triggerHaptic('success');
     setBusyId(item.id);
-    setAlerts((prev) => prev.filter((a) => a.id !== item.id));
+    setAlerts((prev) => {
+      const next = prev.filter((a) => a.id !== item.id);
+      onPendingCountChange?.(next.filter((a) => a.status === 'PENDING').length);
+      onActiveCountChange?.(next.length);
+      return next;
+    });
     try {
       await doneServiceRequest(item.id);
       await fetchAlerts();
     } catch (err) {
+      triggerHaptic('error');
       setError(err instanceof Error ? err.message : 'Could not complete');
       await fetchAlerts();
     } finally {

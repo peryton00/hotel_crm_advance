@@ -23,10 +23,13 @@ import {
   subscribeToEvents,
 } from '../api';
 import { ThemeColors, useTheme } from '../theme';
+import { triggerHaptic } from '../push';
 import {
+  formatElapsed,
   formatOrderNumber,
   formatOrderStatusLabel,
   formatPaise,
+  getElapsedSeconds,
   isActiveUnpaidOrder,
 } from '../utils';
 
@@ -87,12 +90,15 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
   }, [fetchTables]);
 
   async function handleClaim(table: RestaurantTable) {
+    triggerHaptic('tap');
     setBusyId(table.id);
     setError(null);
     try {
       await claimTable(table.id);
+      triggerHaptic('success');
       await fetchTables();
     } catch (err) {
+      triggerHaptic('error');
       setError(err instanceof Error ? err.message : 'Could not claim table');
     } finally {
       setBusyId(null);
@@ -100,12 +106,15 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
   }
 
   async function handleRelease(table: RestaurantTable) {
+    triggerHaptic('tap');
     setBusyId(table.id);
     setError(null);
     try {
       await releaseTable(table.id);
+      triggerHaptic('success');
       await fetchTables();
     } catch (err) {
+      triggerHaptic('error');
       setError(err instanceof Error ? err.message : 'Could not release table');
     } finally {
       setBusyId(null);
@@ -113,12 +122,15 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
   }
 
   async function handleMarkServed(orderId: string) {
+    triggerHaptic('tap');
     setBusyId(orderId);
     setError(null);
     try {
       await markOrderReadyServed(orderId);
+      triggerHaptic('success');
       await fetchTables();
     } catch (err) {
+      triggerHaptic('error');
       setError(err instanceof Error ? err.message : 'Could not mark order served');
     } finally {
       setBusyId(null);
@@ -232,10 +244,16 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
                   const statusLabel = formatOrderStatusLabel(ord.status);
                   const isReady = ord.status.toUpperCase() === 'READY';
                   const ordBusy = busyId === ord.id;
+                  const itemCount = (ord.items || []).reduce((acc, it) => acc + it.quantity, 0);
+                  const elapsed = getElapsedSeconds(ord.created_at, Date.now());
+                  const payLabel = (ord.payment_status || 'UNPAID').toUpperCase();
                   return (
                     <Pressable
                       key={ord.id}
-                      onPress={() => setDetailTarget({ order: ord, table: t })}
+                      onPress={() => {
+                        triggerHaptic('tap');
+                        setDetailTarget({ order: ord, table: t });
+                      }}
                       style={({ pressed }) => [
                         styles.orderBox,
                         isReady && styles.orderBoxReady,
@@ -243,9 +261,17 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
                       ]}
                     >
                       <View style={styles.orderTop}>
-                        <Text style={styles.orderNum} numberOfLines={1}>
-                          #{formatOrderNumber(ord.order_number)}
-                        </Text>
+                        <View style={styles.orderIdGroup}>
+                          <Text style={styles.orderNum} numberOfLines={1}>
+                            #{formatOrderNumber(ord.order_number)}
+                          </Text>
+                          <View style={styles.orderTimePill}>
+                            <Ionicons name="time-outline" size={12} color={colors.muted} />
+                            <Text style={[styles.orderTimeText, shared.tabular]}>
+                              {formatElapsed(elapsed)}
+                            </Text>
+                          </View>
+                        </View>
                         <View
                           style={[
                             styles.statusBadge,
@@ -266,36 +292,83 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
                         </View>
                       </View>
 
+                      <View style={styles.orderMetaRow}>
+                        <Text style={styles.orderMetaChip}>
+                          {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                        </Text>
+                        <Text style={styles.orderMetaDot}>·</Text>
+                        <Text style={styles.orderMetaChip}>{payLabel}</Text>
+                        <Text style={styles.orderMetaDot}>·</Text>
+                        <Text style={styles.orderMetaChip}>
+                          {ord.order_type?.replace(/_/g, ' ') || 'DINE IN'}
+                        </Text>
+                      </View>
+
                       <View style={styles.orderItems}>
                         {(ord.items || []).map((it) => (
-                          <Text key={it.id} style={styles.orderItemText}>
-                            {it.quantity}× {it.item_name}
-                          </Text>
+                          <View key={it.id} style={styles.orderItemRow}>
+                            <View style={styles.orderQtyPill}>
+                              <Text style={[styles.orderQtyText, shared.tabular]}>
+                                {it.quantity}×
+                              </Text>
+                            </View>
+                            <View style={styles.orderItemMain}>
+                              <Text style={styles.orderItemText} numberOfLines={1}>
+                                {it.item_name}
+                              </Text>
+                              {it.notes ? (
+                                <Text style={styles.orderItemNote} numberOfLines={1}>
+                                  {it.notes}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <Text style={[styles.orderItemPrice, shared.tabular]}>
+                              {formatPaise(it.total_paise || it.unit_price_paise * it.quantity)}
+                            </Text>
+                          </View>
                         ))}
                       </View>
 
+                      {ord.notes ? (
+                        <View style={styles.orderNoteStrip}>
+                          <Ionicons name="chatbox-ellipses-outline" size={13} color={colors.warn} />
+                          <Text style={styles.orderNoteText} numberOfLines={2}>
+                            {ord.notes}
+                          </Text>
+                        </View>
+                      ) : null}
+
                       <View style={styles.orderBottom}>
-                        <Text style={[styles.orderTotal, shared.tabular]}>
-                          {formatPaise(ord.total_amount_paise)} · Tap for detail
-                        </Text>
-                        {isReady ? (
-                          <Pressable
-                            disabled={ordBusy}
-                            onPress={(e) => {
-                              e.stopPropagation();
-                              void handleMarkServed(ord.id);
-                            }}
-                            style={({ pressed }) => [
-                              styles.servedBtn,
-                              pressed && shared.pressed,
-                              ordBusy && { opacity: 0.6 },
-                            ]}
-                          >
-                            <Text style={styles.servedBtnText}>
-                              {ordBusy ? 'Updating...' : 'Mark Served'}
-                            </Text>
-                          </Pressable>
-                        ) : null}
+                        <View>
+                          <Text style={styles.orderTotalLabel}>Order Total</Text>
+                          <Text style={[styles.orderTotal, shared.tabular]}>
+                            {formatPaise(ord.total_amount_paise)}
+                          </Text>
+                        </View>
+                        <View style={styles.orderBottomRight}>
+                          <View style={styles.detailLinkPill}>
+                            <Text style={styles.detailLinkText}>Details</Text>
+                            <Ionicons name="chevron-forward" size={13} color={colors.primary} />
+                          </View>
+                          {isReady ? (
+                            <Pressable
+                              disabled={ordBusy}
+                              onPress={(e) => {
+                                e.stopPropagation();
+                                void handleMarkServed(ord.id);
+                              }}
+                              style={({ pressed }) => [
+                                styles.servedBtn,
+                                pressed && shared.pressed,
+                                ordBusy && { opacity: 0.6 },
+                              ]}
+                            >
+                              <Text style={styles.servedBtnText}>
+                                {ordBusy ? 'Updating...' : 'Mark Served'}
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
                       </View>
                     </Pressable>
                   );
@@ -392,32 +465,77 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
           <View style={styles.modalCard}>
             {detailTarget ? (
               <>
+                <View style={styles.modalHandle} />
                 <View style={styles.modalHeader}>
                   <View style={styles.modalTitleWrap}>
                     <Text style={styles.modalEyebrow}>
-                      Table {detailTarget.table.table_number} · Active Session
+                      Table {detailTarget.table.table_number} · {detailTarget.table.section}
                     </Text>
                     <Text style={styles.modalTitle} numberOfLines={1}>
                       Order #{formatOrderNumber(detailTarget.order.order_number)}
                     </Text>
                   </View>
-                  <Text style={styles.modalStatus}>
-                    {formatOrderStatusLabel(detailTarget.order.status)}
-                  </Text>
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      detailTarget.order.status.toUpperCase() === 'READY' &&
+                        styles.statusBadgeReady,
+                      formatOrderStatusLabel(detailTarget.order.status) === 'Started' &&
+                        styles.statusBadgeStarted,
+                    ]}
+                  >
+                    <Text style={styles.modalStatus}>
+                      {formatOrderStatusLabel(detailTarget.order.status)}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.modalMetricsGrid}>
+                  <View style={styles.modalMetricBox}>
+                    <Text style={styles.modalMetricLabel}>PLACED</Text>
+                    <Text style={[styles.modalMetricVal, shared.tabular]}>
+                      {new Date(detailTarget.order.created_at).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </Text>
+                  </View>
+                  <View style={styles.modalMetricBox}>
+                    <Text style={styles.modalMetricLabel}>ELAPSED</Text>
+                    <Text style={[styles.modalMetricVal, shared.tabular]}>
+                      {formatElapsed(getElapsedSeconds(detailTarget.order.created_at, Date.now()))}
+                    </Text>
+                  </View>
+                  <View style={styles.modalMetricBox}>
+                    <Text style={styles.modalMetricLabel}>PAYMENT</Text>
+                    <Text style={styles.modalMetricVal}>
+                      {(detailTarget.order.payment_status || 'UNPAID').toUpperCase()}
+                    </Text>
+                  </View>
                 </View>
 
                 {detailTarget.order.notes ? (
-                  <Text style={styles.modalNote}>Note: {detailTarget.order.notes}</Text>
+                  <View style={styles.modalNoteBox}>
+                    <Ionicons name="chatbox-ellipses-outline" size={16} color={colors.warn} />
+                    <Text style={styles.modalNote}>{detailTarget.order.notes}</Text>
+                  </View>
                 ) : null}
 
                 <ScrollView style={styles.modalItemsScroll}>
                   {(detailTarget.order.items || []).map((it) => (
                     <View key={it.id} style={styles.modalItemRow}>
-                      <Text style={styles.modalItemName}>
-                        {it.quantity}× {it.item_name}
-                      </Text>
+                      <View style={styles.modalQtyPill}>
+                        <Text style={[styles.modalQtyText, shared.tabular]}>{it.quantity}×</Text>
+                      </View>
+                      <View style={styles.modalItemMain}>
+                        <Text style={styles.modalItemName}>{it.item_name}</Text>
+                        <Text style={[styles.modalItemSub, shared.tabular]}>
+                          {formatPaise(it.unit_price_paise)} each
+                          {it.notes ? ` · ${it.notes}` : ''}
+                        </Text>
+                      </View>
                       <Text style={[styles.modalItemPrice, shared.tabular]}>
-                        {formatPaise(it.unit_price_paise * it.quantity)}
+                        {formatPaise(it.total_paise || it.unit_price_paise * it.quantity)}
                       </Text>
                     </View>
                   ))}
@@ -523,7 +641,34 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: 'space-between',
       gap: 8,
     },
-    orderNum: { fontSize: 14, fontWeight: '800', color: colors.ink, flex: 1, flexShrink: 1 },
+    orderIdGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      flex: 1,
+      minWidth: 0,
+    },
+    orderNum: { fontSize: 14, fontWeight: '800', color: colors.ink, flexShrink: 1 },
+    orderTimePill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 6,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    orderTimeText: { fontSize: 11, fontWeight: '700', color: colors.muted },
+    orderMetaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      flexWrap: 'wrap',
+    },
+    orderMetaChip: { fontSize: 11, fontWeight: '700', color: colors.muted },
+    orderMetaDot: { fontSize: 11, color: colors.muted },
     statusBadge: {
       backgroundColor: colors.chipBg,
       borderRadius: 8,
@@ -534,15 +679,68 @@ const createStyles = (colors: ThemeColors) =>
     statusBadgeStarted: { backgroundColor: colors.warnBg },
     statusBadgeServed: { backgroundColor: colors.chipBg },
     statusBadgeText: { fontSize: 12, fontWeight: '700', color: colors.ink },
-    orderItems: { gap: 2 },
-    orderItemText: { fontSize: 13, color: colors.ink },
+    orderItems: {
+      gap: 6,
+      paddingTop: 4,
+      paddingBottom: 4,
+      borderTopWidth: 1,
+      borderBottomWidth: 1,
+      borderColor: colors.border,
+    },
+    orderItemRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    orderQtyPill: {
+      minWidth: 26,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 6,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+    },
+    orderQtyText: { fontSize: 11, fontWeight: '800', color: colors.primary },
+    orderItemMain: { flex: 1, minWidth: 0 },
+    orderItemText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+    orderItemNote: { fontSize: 11, color: colors.warn, marginTop: 1 },
+    orderItemPrice: { fontSize: 13, fontWeight: '700', color: colors.ink },
+    orderNoteStrip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 8,
+      paddingVertical: 6,
+      borderRadius: 8,
+      backgroundColor: colors.warnBg,
+    },
+    orderNoteText: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.warn },
     orderBottom: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       marginTop: 2,
+      gap: 8,
     },
-    orderTotal: { fontSize: 14, fontWeight: '700', color: colors.ink },
+    orderBottomRight: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    orderTotalLabel: { fontSize: 10, fontWeight: '700', color: colors.muted, textTransform: 'uppercase' },
+    orderTotal: { fontSize: 15, fontWeight: '800', color: colors.ink },
+    detailLinkPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 2,
+      paddingHorizontal: 8,
+      paddingVertical: 5,
+      borderRadius: 8,
+      backgroundColor: colors.crimsonSubtle,
+    },
+    detailLinkText: { fontSize: 12, fontWeight: '700', color: colors.primary },
     servedBtn: {
       minHeight: 38,
       paddingHorizontal: 14,
@@ -607,8 +805,17 @@ const createStyles = (colors: ThemeColors) =>
       borderTopWidth: 1,
       borderColor: colors.border,
       padding: 20,
+      paddingTop: 12,
       gap: 12,
-      maxHeight: '80%',
+      maxHeight: '85%',
+    },
+    modalHandle: {
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.border,
+      alignSelf: 'center',
+      marginBottom: 4,
     },
     modalHeader: {
       flexDirection: 'row',
@@ -620,21 +827,61 @@ const createStyles = (colors: ThemeColors) =>
     modalEyebrow: { fontSize: 12, fontWeight: '700', color: colors.accent },
     modalTitle: { fontSize: 20, fontWeight: '700', color: colors.ink },
     modalStatus: { fontSize: 13, fontWeight: '700', color: colors.primary },
-    modalNote: { fontSize: 13, color: colors.warn, fontWeight: '600' },
+    modalMetricsGrid: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+    modalMetricBox: {
+      flex: 1,
+      backgroundColor: colors.bg,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      gap: 2,
+    },
+    modalMetricLabel: { fontSize: 10, fontWeight: '700', color: colors.muted },
+    modalMetricVal: { fontSize: 13, fontWeight: '800', color: colors.ink },
+    modalNoteBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: colors.warnBg,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+    },
+    modalNote: { fontSize: 13, color: colors.warn, fontWeight: '600', flex: 1 },
     modalItemsScroll: { maxHeight: 240 },
     modalItemRow: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
-      paddingVertical: 8,
+      alignItems: 'center',
+      gap: 10,
+      paddingVertical: 9,
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
     },
-    modalItemName: { fontSize: 15, color: colors.ink, flex: 1 },
-    modalItemPrice: { fontSize: 14, fontWeight: '600', color: colors.ink },
+    modalQtyPill: {
+      minWidth: 28,
+      paddingHorizontal: 6,
+      paddingVertical: 3,
+      borderRadius: 7,
+      backgroundColor: colors.crimsonSubtle,
+      alignItems: 'center',
+    },
+    modalQtyText: { fontSize: 12, fontWeight: '800', color: colors.primary },
+    modalItemMain: { flex: 1, minWidth: 0 },
+    modalItemName: { fontSize: 15, fontWeight: '600', color: colors.ink },
+    modalItemSub: { fontSize: 12, color: colors.muted, marginTop: 1 },
+    modalItemPrice: { fontSize: 14, fontWeight: '700', color: colors.ink },
     modalTotalRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
-      paddingTop: 4,
+      alignItems: 'center',
+      paddingTop: 6,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
     },
     modalTotalLabel: { fontSize: 15, fontWeight: '700', color: colors.ink },
     modalTotalVal: { fontSize: 17, fontWeight: '700', color: colors.ink },

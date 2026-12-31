@@ -8,6 +8,7 @@
     "expo": "^59.0.7",
     "expo-constants": "~59.0.1",
     "expo-device": "~59.0.0",
+    "expo-haptics": "~59.0.0",
     "expo-notifications": "~59.0.3",
     "expo-status-bar": "~59.0.0",
     "react": "19.3.0",
