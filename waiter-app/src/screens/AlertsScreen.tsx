@@ -92,14 +92,18 @@ export function AlertsScreen({ onActiveCountChange, onPendingCountChange }: Aler
     };
   }, [fetchAlerts]);
 
+  useEffect(() => {
+    if (loading) return;
+    onActiveCountChange?.(alerts.length);
+    onPendingCountChange?.(alerts.filter((a) => a.status === 'PENDING').length);
+  }, [alerts, loading, onActiveCountChange, onPendingCountChange]);
+
   async function handleAck(item: ServiceRequest) {
     triggerHaptic('success');
     setBusyId(item.id);
-    setAlerts((prev) => {
-      const next = prev.map((a) => (a.id === item.id ? { ...a, status: 'ACKNOWLEDGED' } : a));
-      onPendingCountChange?.(next.filter((a) => a.status === 'PENDING').length);
-      return next;
-    });
+    setAlerts((prev) =>
+      prev.map((a) => (a.id === item.id ? { ...a, status: 'ACKNOWLEDGED' } : a))
+    );
     try {
       await ackServiceRequest(item.id);
       await fetchAlerts();
@@ -115,12 +119,7 @@ export function AlertsScreen({ onActiveCountChange, onPendingCountChange }: Aler
   async function handleDone(item: ServiceRequest) {
     triggerHaptic('success');
     setBusyId(item.id);
-    setAlerts((prev) => {
-      const next = prev.filter((a) => a.id !== item.id);
-      onPendingCountChange?.(next.filter((a) => a.status === 'PENDING').length);
-      onActiveCountChange?.(next.length);
-      return next;
-    });
+    setAlerts((prev) => prev.filter((a) => a.id !== item.id));
     try {
       await doneServiceRequest(item.id);
       await fetchAlerts();
