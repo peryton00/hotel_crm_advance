@@ -485,12 +485,17 @@ fn broadcast_settled_order(order: &Value) {
                 .as_str()
                 .and_then(|s| Uuid::parse_str(s).ok());
             let table_number = order["table_number"].as_str().map(str::to_string);
-            crate::ws::broadcast_order_status(
+            let assigned_waiter_id = order["assigned_waiter_id"]
+                .as_str()
+                .or_else(|| order["server_staff_id"].as_str())
+                .map(str::to_string);
+            crate::ws::broadcast_order_status_with_waiter(
                 oid,
                 table_id,
                 table_number.clone(),
                 "COMPLETED",
                 Some("PAID"),
+                assigned_waiter_id,
             );
             if let Some(tid) = table_id {
                 crate::ws::broadcast_table_waiter_assigned(

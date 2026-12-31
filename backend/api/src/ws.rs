@@ -121,6 +121,8 @@ pub struct OrderStatusBroadcast {
     pub table_number: Option<String>,
     pub status: String,
     pub payment_status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assigned_waiter_id: Option<String>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
 }
 
@@ -132,6 +134,25 @@ pub fn broadcast_order_status(
     status: &str,
     payment_status: Option<&str>,
 ) {
+    broadcast_order_status_with_waiter(
+        order_id,
+        table_id,
+        table_number,
+        status,
+        payment_status,
+        None,
+    );
+}
+
+/// Broadcast real-time order status transition tagged with the assigned/serving waiter ID.
+pub fn broadcast_order_status_with_waiter(
+    order_id: Uuid,
+    table_id: Option<Uuid>,
+    table_number: Option<String>,
+    status: &str,
+    payment_status: Option<&str>,
+    assigned_waiter_id: Option<String>,
+) {
     let payload = OrderStatusBroadcast {
         event: "ORDER_STATUS_CHANGED",
         order_id,
@@ -139,6 +160,7 @@ pub fn broadcast_order_status(
         table_number,
         status: status.to_uppercase(),
         payment_status: payment_status.map(|s| s.to_uppercase()),
+        assigned_waiter_id,
         updated_at: chrono::Utc::now(),
     };
     if let Ok(json) = serde_json::to_string(&payload) {

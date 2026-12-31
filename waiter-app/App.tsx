@@ -183,7 +183,7 @@ function WaiterAppShell() {
         if (payStatus === 'PAID' || status === 'COMPLETED') {
           void syncPendingAlerts();
           if (!isOnDuty) return;
-          if (!assigned || assigned === session.user.id) {
+          if (assigned && assigned === session.user.id) {
             const tableLabel = evt.table_number ? `Table ${evt.table_number}` : 'Table';
             const title = `Payment Settled · ${tableLabel}`;
             const body = `${tableLabel} bill paid — table is now free`;
