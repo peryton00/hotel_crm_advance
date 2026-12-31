@@ -270,9 +270,44 @@ async fn performance(
     let days = (following - first).num_days();
     let mut tx = s.pool.begin().await?;
     let staff=sqlx::query("SELECT id AS staff_id,name AS staff_name,role,shift,monthly_salary_paise,payroll_cycle_start_day FROM users WHERE restaurant_id=? AND login_id IS NOT NULL ORDER BY name").bind(&rid).fetch_all(&mut *tx).await?;
-    let mut summaries = Vec::new();
+    let min_start = first.to_string();
+    let max_end = (following + chrono::Duration::days(27)).to_string();
+
+    let att_rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT staff_id, attendance_date, status FROM staff_attendance WHERE restaurant_id=? AND attendance_date BETWEEN ? AND ?",
+    )
+    .bind(&rid)
+    .bind(&min_start)
+    .bind(&max_end)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut att_by_staff: std::collections::HashMap<String, Vec<(String, String)>> =
+        std::collections::HashMap::new();
+    for (sid, dt, st) in att_rows {
+        att_by_staff.entry(sid).or_default().push((dt, st));
+    }
+
+    let order_rows: Vec<(String, String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT COALESCE(assigned_waiter_id,server_staff_id), date(created_at,'+330 minutes'), total_amount_paise, NULLIF(seating_session_id,'') FROM orders WHERE restaurant_id=? AND COALESCE(assigned_waiter_id,server_staff_id) IS NOT NULL AND UPPER(payment_status)='PAID' AND UPPER(status)!='CANCELLED' AND date(created_at,'+330 minutes') BETWEEN ? AND ?",
+    )
+    .bind(&rid)
+    .bind(&min_start)
+    .bind(&max_end)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut orders_by_staff: std::collections::HashMap<String, Vec<(String, i64, Option<String>)>> =
+        std::collections::HashMap::new();
+    for (sid, dt, amt, sess) in order_rows {
+        orders_by_staff
+            .entry(sid)
+            .or_default()
+            .push((dt, amt, sess));
+    }
+
+    let mut summaries = Vec::with_capacity(staff.len());
     for row in staff {
         let mut member = record(row)?;
+        let sid = member["staff_id"].as_str().unwrap_or_default().to_string();
         let offset = chrono::Duration::days(
             member["payroll_cycle_start_day"]
                 .as_i64()
@@ -282,8 +317,34 @@ async fn performance(
         );
         let start = (first + offset).to_string();
         let end = (following + offset - chrono::Duration::days(1)).to_string();
-        let (present,half,absent,leave):(i64,i64,i64,i64)=sqlx::query_as("SELECT count(*) FILTER(WHERE status='PRESENT'),count(*) FILTER(WHERE status='HALF_DAY'),count(*) FILTER(WHERE status='ABSENT'),count(*) FILTER(WHERE status='PAID_LEAVE') FROM staff_attendance WHERE restaurant_id=? AND staff_id=? AND attendance_date BETWEEN ? AND ?").bind(&rid).bind(member["staff_id"].as_str()).bind(&start).bind(&end).fetch_one(&mut *tx).await?;
-        let (count,total,tables_count):(i64,i64,i64)=sqlx::query_as("SELECT count(*),coalesce(sum(total_amount_paise),0),count(DISTINCT NULLIF(seating_session_id,'')) FROM orders WHERE restaurant_id=? AND COALESCE(assigned_waiter_id,server_staff_id)=? AND UPPER(payment_status)='PAID' AND UPPER(status)!='CANCELLED' AND date(created_at,'+330 minutes') BETWEEN ? AND ?").bind(&rid).bind(member["staff_id"].as_str()).bind(&start).bind(&end).fetch_one(&mut *tx).await?;
+        let (mut present, mut half, mut absent, mut leave) = (0i64, 0i64, 0i64, 0i64);
+        if let Some(entries) = att_by_staff.get(&sid) {
+            for (dt, st) in entries {
+                if *dt >= start && *dt <= end {
+                    match st.as_str() {
+                        "PRESENT" => present += 1,
+                        "HALF_DAY" => half += 1,
+                        "ABSENT" => absent += 1,
+                        "PAID_LEAVE" => leave += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        let (mut count, mut total) = (0i64, 0i64);
+        let mut sessions = std::collections::HashSet::new();
+        if let Some(entries) = orders_by_staff.get(&sid) {
+            for (dt, amt, sess) in entries {
+                if *dt >= start && *dt <= end {
+                    count += 1;
+                    total += *amt;
+                    if let Some(s_id) = sess {
+                        sessions.insert(s_id.as_str());
+                    }
+                }
+            }
+        }
+        let tables_count = sessions.len() as i64;
         let worked = (present + leave) as f64 + half as f64 / 2.;
         let salary = (member["monthly_salary_paise"].as_i64().unwrap_or(0) as f64 * worked
             / days as f64)

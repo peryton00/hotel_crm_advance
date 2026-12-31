@@ -503,6 +503,11 @@ export function subscribeToEvents(
           // Ignore malformed keepalive frames
         }
       }
+      // Cap XHR responseText memory on long shifts by recycling after 512 KB
+      if (processedLength > 512 * 1024) {
+        req.abort();
+        scheduleReconnect();
+      }
     };
 
     const scheduleReconnect = () => {

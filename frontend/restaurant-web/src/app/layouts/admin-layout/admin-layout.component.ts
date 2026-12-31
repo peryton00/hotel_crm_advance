@@ -2751,7 +2751,13 @@ export class AdminLayoutComponent {
 
   activeWaiters = computed(() => {
     const floorRoles = new Set(['WAITER', 'CAPTAIN', 'STAFF']);
-    const tables = this.mock.tables();
+    const tablesByWaiter = new Map<string, string[]>();
+    for (const t of this.mock.tables()) {
+      if (!t.assignedWaiterId) continue;
+      const list = tablesByWaiter.get(t.assignedWaiterId) || [];
+      list.push(`T${t.number}`);
+      tablesByWaiter.set(t.assignedWaiterId, list);
+    }
     return this.mock
       .staffMembers()
       .filter(
@@ -2767,15 +2773,12 @@ export class AdminLayoutComponent {
           .slice(0, 2)
           .map((p) => p[0]?.toUpperCase() || '')
           .join('');
-        const tableLabels = tables
-          .filter((t) => t.assignedWaiterId === m.id)
-          .map((t) => `T${t.number}`);
         return {
           id: m.id,
           name: m.name,
           role: m.role,
           initials: initials || 'W',
-          tableLabels,
+          tableLabels: tablesByWaiter.get(m.id) || [],
         };
       });
   });

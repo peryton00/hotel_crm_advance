@@ -101,6 +101,12 @@ pub(crate) fn record_login_failure(scope: &str, login_id: &str) {
     }
     let now = Utc::now();
     if let Ok(mut store) = login_throttle_store().lock() {
+        if store.len() > 256 {
+            store.retain(|_, v| {
+                now - v.last_failure_at <= Duration::minutes(15)
+                    || v.locked_until.is_some_and(|u| u > now)
+            });
+        }
         let entry = store.entry(key).or_insert(LoginThrottleEntry {
             failures: 0,
             locked_until: None,
