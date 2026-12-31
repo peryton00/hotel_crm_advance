@@ -3,12 +3,13 @@ use crate::{
     error::AppError,
     models::restaurant::UpdateRestaurantPayload,
     routes::{
-        auth_routes::hash_password,
+        auth_routes::{hash_password, verify_password},
         restaurant_routes::{
-            AttendanceQuery, CreateStaffPayload, MarkAttendancePayload, UpdateStaffPayload,
+            AttendanceQuery, CreateStaffPayload, MarkAttendancePayload, UpdateMyPasswordPayload,
+            UpdateMyProfilePayload, UpdateStaffPayload,
         },
     },
-    sqlite_staff::{authorize, log_activity, StaffState},
+    sqlite_staff::{authorize, identity, log_activity, StaffState},
 };
 use axum::{
     extract::{Path, Query, State},
@@ -34,6 +35,9 @@ pub(super) fn routes() -> Router<StaffState> {
             "/api/v1/staff/:id/payroll",
             get(payroll_entries).post(create_payroll_entry),
         )
+        .route("/api/v1/staff/me/summary", get(my_summary))
+        .route("/api/v1/staff/me/profile", put(update_my_profile))
+        .route("/api/v1/staff/me/password", put(update_my_password))
 }
 async fn admin(
     s: &StaffState,
@@ -458,4 +462,209 @@ async fn create_payroll_entry(
     )
     .await;
     ok(record(row)?)
+}
+
+const PROFILE_COLUMNS: &str = "id,name,role,login_id,phone,shift,assigned_section,is_on_duty";
+
+async fn my_summary(State(s): State<StaffState>, h: HeaderMap) -> Response {
+    let (staff_id, _, _, rid) = identity(&s, &h).await?;
+    let profile_row = sqlx::query(&format!(
+        "SELECT {PROFILE_COLUMNS}, payroll_cycle_start_day FROM users WHERE id = ? AND restaurant_id = ? AND is_active = 1"
+    ))
+    .bind(&staff_id)
+    .bind(&rid)
+    .fetch_optional(&s.pool)
+    .await?
+    .ok_or_else(|| AppError::Unauthorized("Staff account is inactive or unavailable".into()))?;
+
+    let mut profile = record(profile_row)?;
+    let cycle_start_day = profile
+        .as_object_mut()
+        .and_then(|obj| obj.remove("payroll_cycle_start_day"))
+        .and_then(|v| v.as_i64())
+        .unwrap_or(1)
+        .clamp(1, 28);
+
+    let month = default_payroll_month();
+    let first = chrono::NaiveDate::parse_from_str(&format!("{month}-01"), "%Y-%m-%d")
+        .map_err(|_| AppError::Internal("Failed to compute payroll cycle".into()))?;
+    let following = first
+        .checked_add_months(chrono::Months::new(1))
+        .ok_or_else(|| AppError::Internal("Invalid month".into()))?;
+    let offset = chrono::Duration::days(cycle_start_day - 1);
+    let cycle_start = (first + offset).to_string();
+    let cycle_end = (following + offset - chrono::Duration::days(1)).to_string();
+
+    let (present, half, absent, leave): (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER(WHERE status='PRESENT'),
+                count(*) FILTER(WHERE status='HALF_DAY'),
+                count(*) FILTER(WHERE status='ABSENT'),
+                count(*) FILTER(WHERE status='PAID_LEAVE')
+         FROM staff_attendance
+         WHERE restaurant_id = ? AND staff_id = ? AND attendance_date BETWEEN ? AND ?",
+    )
+    .bind(&rid)
+    .bind(&staff_id)
+    .bind(&cycle_start)
+    .bind(&cycle_end)
+    .fetch_one(&s.pool)
+    .await?;
+    let present_days = (present + leave) as f64 + half as f64 / 2.0;
+
+    let (orders_served_count, tables_served_count): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(DISTINCT NULLIF(seating_session_id, ''))
+         FROM orders
+         WHERE restaurant_id = ?
+           AND COALESCE(assigned_waiter_id, server_staff_id) = ?
+           AND UPPER(payment_status) = 'PAID'
+           AND UPPER(status) != 'CANCELLED'
+           AND date(created_at, '+330 minutes') BETWEEN ? AND ?",
+    )
+    .bind(&rid)
+    .bind(&staff_id)
+    .bind(&cycle_start)
+    .bind(&cycle_end)
+    .fetch_one(&s.pool)
+    .await?;
+
+    let active_claimed_tables_count: i64 = sqlx::query_scalar(
+        "SELECT count(*)
+         FROM tables
+         WHERE restaurant_id = ?
+           AND assigned_waiter_id = ?
+           AND COALESCE(current_seating_session_id, '') != ''",
+    )
+    .bind(&rid)
+    .bind(&staff_id)
+    .fetch_one(&s.pool)
+    .await?;
+
+    let payroll_rows = sqlx::query(
+        "SELECT * FROM staff_payroll_entries
+         WHERE restaurant_id = ? AND staff_id = ?
+         ORDER BY created_at DESC, rowid DESC
+         LIMIT 10",
+    )
+    .bind(&rid)
+    .bind(&staff_id)
+    .fetch_all(&s.pool)
+    .await?;
+    let payroll_entries = payroll_rows
+        .into_iter()
+        .map(record)
+        .collect::<Result<Vec<_>, _>>()?;
+
+    ok(json!({
+        "profile": profile,
+        "attendance": {
+            "cycle_start_date": cycle_start,
+            "cycle_end_date": cycle_end,
+            "present_days": present_days,
+            "half_days": half,
+            "absent_days": absent,
+            "leave_days": leave,
+        },
+        "performance": {
+            "tables_served_count": tables_served_count,
+            "orders_served_count": orders_served_count,
+            "active_claimed_tables_count": active_claimed_tables_count,
+        },
+        "payroll_entries": payroll_entries,
+    }))
+}
+
+async fn update_my_profile(
+    State(s): State<StaffState>,
+    h: HeaderMap,
+    Json(req): Json<UpdateMyProfilePayload>,
+) -> Response {
+    let (staff_id, actor_label, actor_role, rid) = identity(&s, &h).await?;
+    let phone = req.phone.trim();
+    if phone.is_empty() {
+        return Err(bad("Phone number is required"));
+    }
+
+    let row = sqlx::query(&format!(
+        "UPDATE users SET phone = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ? AND restaurant_id = ? AND is_active = 1
+         RETURNING {PROFILE_COLUMNS}"
+    ))
+    .bind(phone)
+    .bind(&staff_id)
+    .bind(&rid)
+    .fetch_optional(&s.pool)
+    .await?
+    .ok_or_else(|| AppError::Unauthorized("Staff account is inactive or unavailable".into()))?;
+
+    log_activity(
+        &s.pool,
+        &rid,
+        "STAFF_UPDATED",
+        "STAFF",
+        &staff_id,
+        "Updated own phone number",
+        Some(&staff_id),
+        &actor_role,
+        Some(&actor_label),
+    )
+    .await;
+
+    ok(record(row)?)
+}
+
+async fn update_my_password(
+    State(s): State<StaffState>,
+    h: HeaderMap,
+    Json(req): Json<UpdateMyPasswordPayload>,
+) -> Response {
+    let (staff_id, actor_label, actor_role, rid) = identity(&s, &h).await?;
+    let new_pw = req.new_password.trim();
+    if new_pw.chars().count() < 6 {
+        return Err(bad("New password must be at least 6 characters"));
+    }
+
+    let current_hash: Option<String> = sqlx::query_scalar(
+        "SELECT pin_hash FROM users WHERE id = ? AND restaurant_id = ? AND is_active = 1",
+    )
+    .bind(&staff_id)
+    .bind(&rid)
+    .fetch_optional(&s.pool)
+    .await?
+    .flatten();
+
+    let Some(hash) = current_hash else {
+        return Err(AppError::Unauthorized(
+            "Current password is incorrect".into(),
+        ));
+    };
+    if !verify_password(&hash, &req.current_password) {
+        return Err(AppError::Unauthorized(
+            "Current password is incorrect".into(),
+        ));
+    }
+
+    let new_hash = hash_password(new_pw).map_err(AppError::Internal)?;
+    sqlx::query(
+        "UPDATE users SET pin_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND restaurant_id = ?",
+    )
+    .bind(new_hash)
+    .bind(&staff_id)
+    .bind(&rid)
+    .execute(&s.pool)
+    .await?;
+
+    log_activity(
+        &s.pool,
+        &rid,
+        "STAFF_UPDATED",
+        "STAFF",
+        &staff_id,
+        "Changed own password",
+        Some(&staff_id),
+        &actor_role,
+        Some(&actor_label),
+    )
+    .await;
+
+    ok(json!({ "updated": true }))
 }

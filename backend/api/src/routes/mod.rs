@@ -154,6 +154,15 @@ pub fn create_router(state: AppState) -> Router {
             post(table_routes::register_push_token).delete(table_routes::delete_push_token),
         )
         .route("/staff/duty-status", post(table_routes::set_duty_status))
+        .route("/staff/me/summary", get(restaurant_routes::get_my_summary))
+        .route(
+            "/staff/me/profile",
+            put(restaurant_routes::update_my_profile),
+        )
+        .route(
+            "/staff/me/password",
+            put(restaurant_routes::update_my_password),
+        )
         // Billing & payments
         .route("/payments", post(billing_routes::record_payment))
         .route("/orders/:id/settle", post(billing_routes::settle_order))

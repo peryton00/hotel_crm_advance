@@ -242,6 +242,79 @@ export async function setDutyStatus(
   });
 }
 
+export interface StaffPayrollEntry {
+  id: string;
+  entry_type?: string;
+  type?: string;
+  amount_paise?: number;
+  amount?: number;
+  note?: string | null;
+  notes?: string | null;
+  entry_date?: string | null;
+  date?: string | null;
+  created_at?: string;
+  [key: string]: unknown;
+}
+
+export interface StaffMeSummary {
+  profile: {
+    id: string;
+    name: string;
+    role: string;
+    login_id?: string | null;
+    phone?: string | null;
+    shift?: string | null;
+    assigned_section?: string | null;
+    is_on_duty: boolean;
+  };
+  attendance: {
+    cycle_start_date: string;
+    cycle_end_date: string;
+    present_days: number;
+    half_days: number;
+    absent_days: number;
+    leave_days: number;
+  };
+  performance: {
+    tables_served_count: number;
+    orders_served_count: number;
+    active_claimed_tables_count: number;
+  };
+  payroll_entries: StaffPayrollEntry[];
+}
+
+export async function getMySummary(): Promise<StaffMeSummary> {
+  return request<StaffMeSummary>('/staff/me/summary');
+}
+
+export async function updateMyProfile(phone: string): Promise<{ phone?: string | null }> {
+  return request<{ phone?: string | null }>('/staff/me/profile', {
+    method: 'PUT',
+    body: JSON.stringify({ phone }),
+  });
+}
+
+export async function changeMyPassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  await request('/staff/me/password', {
+    method: 'PUT',
+    body: JSON.stringify({
+      current_password: currentPassword,
+      new_password: newPassword,
+    }),
+  });
+}
+
+export async function releaseAllMyTables(
+  tableIds: string[]
+): Promise<{ released: number; failed: number }> {
+  const results = await Promise.allSettled(tableIds.map((id) => releaseTable(id)));
+  const released = results.filter((r) => r.status === 'fulfilled').length;
+  return { released, failed: results.length - released };
+}
+
 export interface StaffPerformanceRow {
   staff_id: string;
   name: string;

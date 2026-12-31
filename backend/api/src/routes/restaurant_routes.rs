@@ -67,6 +67,17 @@ pub struct AttendanceQuery {
     pub date: Option<String>,  // e.g. 2026-11-07
 }
 
+#[derive(Debug, Deserialize)]
+pub struct UpdateMyProfilePayload {
+    pub phone: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateMyPasswordPayload {
+    pub current_password: String,
+    pub new_password: String,
+}
+
 pub async fn get_current_restaurant(
     State(pool): State<PgPool>,
     tenant: TenantContext,
@@ -566,4 +577,257 @@ pub async fn restaurant_heartbeat(
         "restaurant_id": tenant.restaurant_id,
         "timestamp": chrono::Utc::now()
     }))))
+}
+
+async fn resolve_caller_staff(
+    pool: &PgPool,
+    tenant: &TenantContext,
+) -> Result<StaffMember, AppError> {
+    sqlx::query_as::<_, StaffMember>(
+        r#"
+        SELECT id, restaurant_id, auth_user_id, name, role, email, phone, is_active,
+               is_on_duty, shift, assigned_section, login_id, monthly_salary_paise,
+               payroll_cycle_start_day, permissions, created_at, updated_at
+        FROM staff_members
+        WHERE restaurant_id = $1 AND (id = $2 OR auth_user_id = $2) AND is_active = true
+        LIMIT 1
+        "#,
+    )
+    .bind(tenant.restaurant_id)
+    .bind(tenant.user.user_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| AppError::Unauthorized("Staff account is inactive or unavailable".into()))
+}
+
+fn staff_profile_json(member: &StaffMember) -> serde_json::Value {
+    json!({
+        "id": member.id,
+        "name": member.name,
+        "role": member.role,
+        "login_id": member.login_id,
+        "phone": member.phone,
+        "shift": member.shift,
+        "assigned_section": member.assigned_section,
+        "is_on_duty": member.is_on_duty,
+    })
+}
+
+pub async fn get_my_summary(
+    State(pool): State<PgPool>,
+    tenant: TenantContext,
+) -> Result<impl IntoResponse, AppError> {
+    use chrono::Datelike;
+
+    let member = resolve_caller_staff(&pool, &tenant).await?;
+
+    let (tz, month_str): (String, String) = sqlx::query_as(
+        "SELECT COALESCE(NULLIF(timezone, ''), 'Asia/Kolkata'), to_char(now() AT TIME ZONE COALESCE(NULLIF(timezone, ''), 'Asia/Kolkata'), 'YYYY-MM') FROM restaurants WHERE id = $1",
+    )
+    .bind(tenant.restaurant_id)
+    .fetch_one(&pool)
+    .await?;
+
+    let first = chrono::NaiveDate::parse_from_str(&format!("{month_str}-01"), "%Y-%m-%d")
+        .map_err(|_| AppError::Internal("Failed to compute payroll cycle".into()))?;
+    let following = first
+        .checked_add_months(chrono::Months::new(1))
+        .ok_or_else(|| AppError::Internal("Payroll month out of range".into()))?;
+    let cycle_start_day = member.payroll_cycle_start_day.unwrap_or(1).clamp(1, 28) as u32;
+    let (cycle_start, cycle_end) = if cycle_start_day == 1 {
+        let e = following.pred_opt().unwrap_or(first);
+        (first, e)
+    } else {
+        let s = chrono::NaiveDate::from_ymd_opt(first.year(), first.month(), cycle_start_day)
+            .unwrap_or(first);
+        let e = chrono::NaiveDate::from_ymd_opt(
+            following.year(),
+            following.month(),
+            cycle_start_day - 1,
+        )
+        .unwrap_or(following);
+        (s, e)
+    };
+
+    let (present, half, absent, leave): (i64, i64, i64, i64) = sqlx::query_as(
+        r#"
+        SELECT
+            COUNT(*) FILTER (WHERE UPPER(status) = 'PRESENT'),
+            COUNT(*) FILTER (WHERE UPPER(status) = 'HALF_DAY'),
+            COUNT(*) FILTER (WHERE UPPER(status) = 'ABSENT'),
+            COUNT(*) FILTER (WHERE UPPER(status) IN ('PAID_LEAVE', 'LEAVE'))
+        FROM staff_attendance
+        WHERE restaurant_id = $1 AND staff_id = $2 AND attendance_date BETWEEN $3 AND $4
+        "#,
+    )
+    .bind(tenant.restaurant_id)
+    .bind(member.id)
+    .bind(cycle_start)
+    .bind(cycle_end)
+    .fetch_one(&pool)
+    .await
+    .unwrap_or((0, 0, 0, 0));
+
+    let present_days = (present + leave) as f64 + (half as f64) * 0.5;
+
+    let (orders_served_count, tables_served_count): (i64, i64) = sqlx::query_as(
+        r#"
+        SELECT
+            COUNT(*)::bigint,
+            COUNT(DISTINCT NULLIF(seating_session_id::text, ''))::bigint
+        FROM orders
+        WHERE restaurant_id = $1
+          AND COALESCE(assigned_waiter_id, server_staff_id) = $2
+          AND UPPER(payment_status) = 'PAID'
+          AND UPPER(status) != 'CANCELLED'
+          AND (created_at AT TIME ZONE $3)::date BETWEEN $4 AND $5
+        "#,
+    )
+    .bind(tenant.restaurant_id)
+    .bind(member.id)
+    .bind(&tz)
+    .bind(cycle_start)
+    .bind(cycle_end)
+    .fetch_one(&pool)
+    .await
+    .unwrap_or((0, 0));
+
+    let active_claimed_tables_count: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COUNT(*)::bigint
+        FROM tables
+        WHERE restaurant_id = $1
+          AND assigned_waiter_id = $2
+          AND COALESCE(current_seating_session_id, '') != ''
+        "#,
+    )
+    .bind(tenant.restaurant_id)
+    .bind(member.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap_or(0);
+
+    let has_payroll_table: bool =
+        sqlx::query_scalar("SELECT to_regclass('public.staff_payroll_entries') IS NOT NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap_or(false);
+
+    let payroll_entries: Vec<serde_json::Value> = if has_payroll_table {
+        sqlx::query_scalar::<_, serde_json::Value>(
+            r#"
+            SELECT to_jsonb(e)
+            FROM (
+                SELECT id, restaurant_id, staff_id, entry_type, amount_paise, payroll_month,
+                       payment_method, notes, recorded_by_staff_id, created_at
+                FROM staff_payroll_entries
+                WHERE restaurant_id = $1 AND staff_id = $2
+                ORDER BY created_at DESC
+                LIMIT 10
+            ) e
+            "#,
+        )
+        .bind(tenant.restaurant_id)
+        .bind(member.id)
+        .fetch_all(&pool)
+        .await
+        .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+
+    Ok(Json(ApiResponse::success(json!({
+        "profile": staff_profile_json(&member),
+        "attendance": {
+            "cycle_start_date": cycle_start.to_string(),
+            "cycle_end_date": cycle_end.to_string(),
+            "present_days": present_days,
+            "half_days": half,
+            "absent_days": absent,
+            "leave_days": leave,
+        },
+        "performance": {
+            "tables_served_count": tables_served_count,
+            "orders_served_count": orders_served_count,
+            "active_claimed_tables_count": active_claimed_tables_count,
+        },
+        "payroll_entries": payroll_entries,
+    }))))
+}
+
+pub async fn update_my_profile(
+    State(pool): State<PgPool>,
+    tenant: TenantContext,
+    Json(payload): Json<UpdateMyProfilePayload>,
+) -> Result<impl IntoResponse, AppError> {
+    let phone = payload.phone.trim();
+    if phone.is_empty() {
+        return Err(AppError::BadRequest("Phone number is required".into()));
+    }
+
+    let member = resolve_caller_staff(&pool, &tenant).await?;
+    let updated = sqlx::query_as::<_, StaffMember>(
+        r#"
+        UPDATE staff_members
+        SET phone = $1, updated_at = NOW()
+        WHERE id = $2 AND restaurant_id = $3
+        RETURNING id, restaurant_id, auth_user_id, name, role, email, phone, is_active,
+                  is_on_duty, shift, assigned_section, login_id, monthly_salary_paise,
+                  payroll_cycle_start_day, permissions, created_at, updated_at
+        "#,
+    )
+    .bind(phone)
+    .bind(member.id)
+    .bind(tenant.restaurant_id)
+    .fetch_one(&pool)
+    .await?;
+
+    Ok(Json(ApiResponse::success(staff_profile_json(&updated))))
+}
+
+pub async fn update_my_password(
+    State(pool): State<PgPool>,
+    tenant: TenantContext,
+    Json(payload): Json<UpdateMyPasswordPayload>,
+) -> Result<impl IntoResponse, AppError> {
+    let new_password = payload.new_password.trim();
+    if new_password.chars().count() < 6 {
+        return Err(AppError::BadRequest(
+            "New password must be at least 6 characters".into(),
+        ));
+    }
+
+    let member = resolve_caller_staff(&pool, &tenant).await?;
+    let current_hash: Option<String> = sqlx::query_scalar(
+        "SELECT pin_hash FROM staff_members WHERE id = $1 AND restaurant_id = $2",
+    )
+    .bind(member.id)
+    .bind(tenant.restaurant_id)
+    .fetch_optional(&pool)
+    .await?
+    .flatten();
+
+    let Some(hash) = current_hash else {
+        return Err(AppError::Unauthorized(
+            "Current password is incorrect".into(),
+        ));
+    };
+    if !crate::routes::auth_routes::verify_password(&hash, &payload.current_password) {
+        return Err(AppError::Unauthorized(
+            "Current password is incorrect".into(),
+        ));
+    }
+
+    let new_hash =
+        crate::routes::auth_routes::hash_password(new_password).map_err(AppError::Internal)?;
+    sqlx::query(
+        "UPDATE staff_members SET pin_hash = $1, updated_at = NOW() WHERE id = $2 AND restaurant_id = $3",
+    )
+    .bind(new_hash)
+    .bind(member.id)
+    .bind(tenant.restaurant_id)
+    .execute(&pool)
+    .await?;
+
+    Ok(Json(ApiResponse::success(json!({ "updated": true }))))
 }

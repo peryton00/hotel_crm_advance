@@ -4841,4 +4841,222 @@ mod sale_tests {
         assert_eq!(waiter_perf_after["orders_served_count"], 1);
         assert_eq!(waiter_perf_after["tables_served_count"], 1);
     }
+
+    #[tokio::test]
+    async fn staff_me_summary_profile_and_password_work_for_caller() {
+        let (app, admin_token, _, _, t1_id, t2_id) = setup_waiter_env().await;
+
+        let (st, waiter_res) = call(
+            &app,
+            "POST",
+            "restaurants/staff",
+            json!({
+                "name": "Waiter Me",
+                "role": "WAITER",
+                "login_id": "waiter.me",
+                "password": "secret123",
+                "phone": "9876543210",
+                "shift": "Evening",
+                "assigned_section": "Patio"
+            }),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{waiter_res}");
+        let waiter_id = waiter_res["data"]["id"].as_str().unwrap().to_string();
+
+        // Login as waiter
+        let (st, login_res) = call(
+            &app,
+            "POST",
+            "auth/login",
+            json!({"login_id": "waiter.me", "password": "secret123"}),
+            "",
+        )
+        .await;
+        assert_eq!(st, 200, "{login_res}");
+        let waiter_token = login_res["data"]["token"].as_str().unwrap().to_string();
+
+        // Mark 1 PRESENT attendance for today
+        let today = (chrono::Utc::now() + chrono::Duration::minutes(330))
+            .format("%Y-%m-%d")
+            .to_string();
+        let (st, att_res) = call(
+            &app,
+            "POST",
+            "restaurants/staff/attendance",
+            json!({
+                "staff_id": waiter_id,
+                "attendance_date": today,
+                "status": "PRESENT"
+            }),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{att_res}");
+
+        // Create 12 payroll entries; /staff/me/summary should return latest 10
+        let month = (chrono::Utc::now() + chrono::Duration::minutes(330))
+            .format("%Y-%m")
+            .to_string();
+        for idx in 1..=12 {
+            let (st, pay_res) = call(
+                &app,
+                "POST",
+                &format!("staff/{waiter_id}/payroll"),
+                json!({
+                    "entry_type": "BONUS",
+                    "amount_paise": idx * 1000,
+                    "payroll_month": month,
+                    "notes": format!("Bonus {idx}")
+                }),
+                &admin_token,
+            )
+            .await;
+            assert_eq!(st, 200, "{pay_res}");
+        }
+
+        // Create active claimed order on t1_id (counts toward active_claimed_tables_count)
+        let (st, ord1) = call(
+            &app,
+            "POST",
+            "orders",
+            json!({
+                "table_id": t1_id,
+                "order_type": "dine_in",
+                "items": [{"menu_item_id": "33333333-0000-0000-0000-000000000001", "quantity": 1}]
+            }),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{ord1}");
+        let (st, claim_res) = call(
+            &app,
+            "POST",
+            &format!("tables/{t1_id}/claim"),
+            Value::Null,
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{claim_res}");
+
+        // Create + settle a second table order on t2_id (counts toward orders_served_count & tables_served_count)
+        let (st, ord2) = call(
+            &app,
+            "POST",
+            "orders",
+            json!({
+                "table_id": t2_id,
+                "order_type": "dine_in",
+                "items": [{"menu_item_id": "33333333-0000-0000-0000-000000000001", "quantity": 1}]
+            }),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{ord2}");
+        let ord2_id = ord2["data"]["id"].as_str().unwrap().to_string();
+        let ord2_total = ord2["data"]["total_amount_paise"].as_i64().unwrap();
+        let (st, claim2) = call(
+            &app,
+            "POST",
+            &format!("tables/{t2_id}/claim"),
+            Value::Null,
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{claim2}");
+        let (st, settle2) = call(
+            &app,
+            "POST",
+            &format!("orders/{ord2_id}/settle"),
+            json!({"payment_method": "cash", "amount_paise": ord2_total}),
+            &admin_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{settle2}");
+
+        // GET /staff/me/summary
+        let (st, summary) = call(&app, "GET", "staff/me/summary", Value::Null, &waiter_token).await;
+        assert_eq!(st, 200, "{summary}");
+        assert_eq!(summary["data"]["profile"]["id"], waiter_id);
+        assert_eq!(summary["data"]["profile"]["login_id"], "waiter.me");
+        assert_eq!(summary["data"]["profile"]["phone"], "9876543210");
+        assert_eq!(summary["data"]["profile"]["is_on_duty"], true);
+        assert_eq!(summary["data"]["attendance"]["present_days"], 1.0);
+        assert_eq!(summary["data"]["performance"]["orders_served_count"], 1);
+        assert_eq!(summary["data"]["performance"]["tables_served_count"], 1);
+        assert_eq!(
+            summary["data"]["performance"]["active_claimed_tables_count"],
+            1
+        );
+        let entries = summary["data"]["payroll_entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 10);
+        assert_eq!(entries[0]["amount_paise"], 12000);
+
+        // PUT /staff/me/profile
+        let (st, prof_res) = call(
+            &app,
+            "PUT",
+            "staff/me/profile",
+            json!({"phone": "9998887776"}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{prof_res}");
+        assert_eq!(prof_res["data"]["phone"], "9998887776");
+
+        // PUT /staff/me/password: wrong current password rejected
+        let (st, wrong_pw) = call(
+            &app,
+            "PUT",
+            "staff/me/password",
+            json!({"current_password": "wrong", "new_password": "newpass123"}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 401, "{wrong_pw}");
+
+        // PUT /staff/me/password: short new password rejected
+        let (st, short_pw) = call(
+            &app,
+            "PUT",
+            "staff/me/password",
+            json!({"current_password": "secret123", "new_password": "12345"}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 400, "{short_pw}");
+
+        // PUT /staff/me/password: valid update
+        let (st, ok_pw) = call(
+            &app,
+            "PUT",
+            "staff/me/password",
+            json!({"current_password": "secret123", "new_password": "newpass123"}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{ok_pw}");
+
+        // Old password fails login, new password succeeds
+        let (st, old_login) = call(
+            &app,
+            "POST",
+            "auth/login",
+            json!({"login_id": "waiter.me", "password": "secret123"}),
+            "",
+        )
+        .await;
+        assert_eq!(st, 401, "{old_login}");
+
+        let (st, new_login) = call(
+            &app,
+            "POST",
+            "auth/login",
+            json!({"login_id": "waiter.me", "password": "newpass123"}),
+            "",
+        )
+        .await;
+        assert_eq!(st, 200, "{new_login}");
+    }
 }

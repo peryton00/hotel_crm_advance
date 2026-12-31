@@ -13,13 +13,14 @@ import {
   updateSessionUser,
 } from './src/api';
 import { configureAndRegisterPush } from './src/push';
+import { AccountScreen } from './src/screens/AccountScreen';
 import { AlertsScreen } from './src/screens/AlertsScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { OrderScreen } from './src/screens/OrderScreen';
 import { TablesScreen } from './src/screens/TablesScreen';
 import { ThemeColors, ThemeProvider, useTheme } from './src/theme';
 
-type TabKey = 'alerts' | 'tables' | 'order';
+type TabKey = 'alerts' | 'tables' | 'order' | 'account';
 
 export default function App() {
   return (
@@ -71,6 +72,13 @@ function WaiterAppShell() {
     } finally {
       setDutyBusy(false);
     }
+  }
+
+  async function handleUserPatch(patch: Partial<AuthSession['user']>) {
+    const updated = await updateSessionUser(patch);
+    setSession((prev) =>
+      updated ?? (prev ? { ...prev, user: { ...prev.user, ...patch } } : prev)
+    );
   }
 
   function handleOrderForTable(table: RestaurantTable) {
@@ -140,14 +148,6 @@ function WaiterAppShell() {
                     color={colors.ink}
                   />
                 </Pressable>
-                <Pressable
-                  onPress={() => void handleLogout()}
-                  accessibilityLabel="Sign Out"
-                  style={({ pressed }) => [styles.logoutBtn, pressed && shared.pressed]}
-                >
-                  <Ionicons name="log-out-outline" size={16} color={colors.ink} />
-                  <Text style={styles.logoutText}>Sign Out</Text>
-                </Pressable>
               </View>
             </View>
 
@@ -156,8 +156,14 @@ function WaiterAppShell() {
                 <AlertsScreen onActiveCountChange={setActiveAlertCount} />
               ) : activeTab === 'tables' ? (
                 <TablesScreen user={session.user} onOrderForTable={handleOrderForTable} />
-              ) : (
+              ) : activeTab === 'order' ? (
                 <OrderScreen user={session.user} preselectedTableId={selectedOrderTableId} />
+              ) : (
+                <AccountScreen
+                  user={session.user}
+                  onUserChange={(patch) => void handleUserPatch(patch)}
+                  onSignOut={handleLogout}
+                />
               )}
             </View>
 
@@ -170,20 +176,12 @@ function WaiterAppShell() {
                   pressed && shared.pressed,
                 ]}
               >
-                <View style={styles.tabLabelRow}>
+                <View style={styles.tabIconWrap}>
                   <Ionicons
                     name={activeTab === 'alerts' ? 'notifications' : 'notifications-outline'}
-                    size={18}
+                    size={19}
                     color={activeTab === 'alerts' ? '#FFFFFF' : colors.muted}
                   />
-                  <Text
-                    style={[
-                      styles.tabText,
-                      activeTab === 'alerts' && styles.tabTextActive,
-                    ]}
-                  >
-                    Alerts
-                  </Text>
                   {activeAlertCount > 0 ? (
                     <View style={styles.badge}>
                       <Text style={[styles.badgeText, shared.tabular]}>
@@ -192,6 +190,14 @@ function WaiterAppShell() {
                     </View>
                   ) : null}
                 </View>
+                <Text
+                  style={[
+                    styles.tabText,
+                    activeTab === 'alerts' && styles.tabTextActive,
+                  ]}
+                >
+                  Alerts
+                </Text>
               </Pressable>
 
               <Pressable
@@ -202,21 +208,19 @@ function WaiterAppShell() {
                   pressed && shared.pressed,
                 ]}
               >
-                <View style={styles.tabLabelRow}>
-                  <Ionicons
-                    name={activeTab === 'tables' ? 'grid' : 'grid-outline'}
-                    size={18}
-                    color={activeTab === 'tables' ? '#FFFFFF' : colors.muted}
-                  />
-                  <Text
-                    style={[
-                      styles.tabText,
-                      activeTab === 'tables' && styles.tabTextActive,
-                    ]}
-                  >
-                    My Tables
-                  </Text>
-                </View>
+                <Ionicons
+                  name={activeTab === 'tables' ? 'grid' : 'grid-outline'}
+                  size={19}
+                  color={activeTab === 'tables' ? '#FFFFFF' : colors.muted}
+                />
+                <Text
+                  style={[
+                    styles.tabText,
+                    activeTab === 'tables' && styles.tabTextActive,
+                  ]}
+                >
+                  My Tables
+                </Text>
               </Pressable>
 
               <Pressable
@@ -227,21 +231,42 @@ function WaiterAppShell() {
                   pressed && shared.pressed,
                 ]}
               >
-                <View style={styles.tabLabelRow}>
-                  <Ionicons
-                    name={activeTab === 'order' ? 'restaurant' : 'restaurant-outline'}
-                    size={18}
-                    color={activeTab === 'order' ? '#FFFFFF' : colors.muted}
-                  />
-                  <Text
-                    style={[
-                      styles.tabText,
-                      activeTab === 'order' && styles.tabTextActive,
-                    ]}
-                  >
-                    Order
-                  </Text>
-                </View>
+                <Ionicons
+                  name={activeTab === 'order' ? 'restaurant' : 'restaurant-outline'}
+                  size={19}
+                  color={activeTab === 'order' ? '#FFFFFF' : colors.muted}
+                />
+                <Text
+                  style={[
+                    styles.tabText,
+                    activeTab === 'order' && styles.tabTextActive,
+                  ]}
+                >
+                  Order
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => setActiveTab('account')}
+                style={({ pressed }) => [
+                  styles.tabItem,
+                  activeTab === 'account' && styles.tabItemActive,
+                  pressed && shared.pressed,
+                ]}
+              >
+                <Ionicons
+                  name={activeTab === 'account' ? 'person' : 'person-outline'}
+                  size={19}
+                  color={activeTab === 'account' ? '#FFFFFF' : colors.muted}
+                />
+                <Text
+                  style={[
+                    styles.tabText,
+                    activeTab === 'account' && styles.tabTextActive,
+                  ]}
+                >
+                  Account
+                </Text>
               </Pressable>
             </View>
           </View>
@@ -292,18 +317,6 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    logoutBtn: {
-      minHeight: 38,
-      paddingHorizontal: 10,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: colors.border,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 5,
-    },
-    logoutText: { fontSize: 12, fontWeight: '600', color: colors.ink },
     body: { flex: 1 },
     tabBar: {
       flexDirection: 'row',
@@ -316,23 +329,27 @@ const createStyles = (colors: ThemeColors) =>
     },
     tabItem: {
       flex: 1,
-      minHeight: 48,
+      minHeight: 52,
       borderRadius: 12,
       alignItems: 'center',
       justifyContent: 'center',
+      gap: 2,
     },
     tabItemActive: { backgroundColor: colors.primary },
-    tabLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    tabText: { fontSize: 13, fontWeight: '700', color: colors.muted },
+    tabIconWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
+    tabText: { fontSize: 11, fontWeight: '700', color: colors.muted },
     tabTextActive: { color: '#FFFFFF' },
     badge: {
+      position: 'absolute',
+      top: -4,
+      right: -14,
       backgroundColor: colors.accent,
-      borderRadius: 10,
-      minWidth: 20,
-      height: 20,
-      paddingHorizontal: 6,
+      borderRadius: 9,
+      minWidth: 18,
+      height: 18,
+      paddingHorizontal: 5,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    badgeText: { color: '#121212', fontSize: 11, fontWeight: '800' },
+    badgeText: { color: '#121212', fontSize: 10, fontWeight: '800' },
   });
