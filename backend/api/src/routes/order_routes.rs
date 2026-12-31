@@ -237,7 +237,7 @@ pub async fn assign_order_waiter(
     };
 
     let updated = sqlx::query_scalar::<_, Uuid>(
-        "UPDATE orders SET assigned_waiter_id = $3, updated_at = NOW() WHERE restaurant_id = $1 AND id = $2 RETURNING id",
+        "UPDATE orders SET assigned_waiter_id = $3, server_staff_id = $3, updated_at = NOW() WHERE restaurant_id = $1 AND id = $2 RETURNING id",
     )
     .bind(tenant.restaurant_id)
     .bind(order_id)
@@ -249,5 +249,27 @@ pub async fn assign_order_waiter(
     let order = OrderRepository::get_order(&pool, tenant.restaurant_id, updated)
         .await?
         .ok_or_else(|| AppError::NotFound("Order not found".into()))?;
+
+    crate::ws::broadcast_new_order(&order);
+    if let Some(tid) = order.order.table_id {
+        if let Some((tbl_num, sess_id)) = sqlx::query_as::<_, (String, Option<Uuid>)>(
+            "UPDATE tables SET assigned_waiter_id = $3, updated_at = NOW() WHERE restaurant_id = $1 AND id = $2 RETURNING COALESCE(table_number, number), current_seating_session_id",
+        )
+        .bind(tenant.restaurant_id)
+        .bind(tid)
+        .bind(valid_waiter_id)
+        .fetch_optional(&pool)
+        .await?
+        {
+            let sess_str = sess_id.map(|u| u.to_string());
+            crate::ws::broadcast_table_waiter_assigned(
+                tid,
+                &tbl_num,
+                sess_str.as_deref(),
+                valid_waiter_id,
+            );
+        }
+    }
+
     Ok(Json(ApiResponse::success(order)))
 }

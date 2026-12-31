@@ -207,7 +207,7 @@ async fn assign_order_waiter(
     let waiter_str = req.assigned_waiter_id.map(|v| v.to_string());
     let mut tx = s.pool.begin_with("BEGIN IMMEDIATE").await?;
     if sqlx::query(
-        "UPDATE orders SET assigned_waiter_id=?1, updated_at=datetime('now') WHERE id=?2 AND restaurant_id=?3 AND (?1 IS NULL OR EXISTS(SELECT 1 FROM users WHERE id=?1 AND restaurant_id=?3 AND is_active=1))",
+        "UPDATE orders SET assigned_waiter_id=?1, server_staff_id=?1, updated_at=datetime('now') WHERE id=?2 AND restaurant_id=?3 AND (?1 IS NULL OR EXISTS(SELECT 1 FROM users WHERE id=?1 AND restaurant_id=?3 AND is_active=1))",
     )
     .bind(&waiter_str)
     .bind(&id)
@@ -220,7 +220,32 @@ async fn assign_order_waiter(
         return Err(bad("Unknown order or staff member"));
     }
     let o = snapshot(&mut tx, &rid, &id).await?;
+    let mut table_broadcast: Option<(Uuid, String, Option<String>)> = None;
+    if let Some(tid_str) = o["table_id"].as_str() {
+        if let Some((tbl_num, sess_id)) = sqlx::query_as::<_, (String, Option<String>)>(
+            "UPDATE tables SET assigned_waiter_id=?1, updated_at=datetime('now') WHERE id=?2 AND restaurant_id=?3 RETURNING table_number, current_seating_session_id",
+        )
+        .bind(&waiter_str)
+        .bind(tid_str)
+        .bind(&rid)
+        .fetch_optional(&mut *tx)
+        .await?
+        {
+            if let Ok(tid) = Uuid::parse_str(tid_str) {
+                table_broadcast = Some((tid, tbl_num, sess_id));
+            }
+        }
+    }
     tx.commit().await?;
+    crate::ws::broadcast_new_order(&o);
+    if let Some((tid, tbl_num, sess_id)) = table_broadcast {
+        crate::ws::broadcast_table_waiter_assigned(
+            tid,
+            &tbl_num,
+            sess_id.as_deref(),
+            req.assigned_waiter_id,
+        );
+    }
     ok(o)
 }
 
