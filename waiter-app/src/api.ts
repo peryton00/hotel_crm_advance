@@ -448,7 +448,11 @@ export function subscribeToEvents(
         if (!payload) continue;
         try {
           const parsed = JSON.parse(payload) as SseEvent;
-          if (parsed?.event) onEvent(parsed);
+          if (parsed?.event) {
+            onEvent(parsed);
+          } else if (parsed && parsed.id && parsed.order_number) {
+            onEvent({ ...parsed, event: 'ORDER_CREATED' });
+          }
         } catch {
           // Ignore malformed keepalive frames
         }

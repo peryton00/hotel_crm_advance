@@ -30,11 +30,17 @@ pub fn has_active_crm_clients() -> bool {
     !list.is_empty()
 }
 
-/// Serialize `order` to JSON and broadcast to all connected WebSocket & SSE clients.
-/// Dead senders are pruned automatically.
+/// Serialize `order` to JSON (tagging `"event": "ORDER_CREATED"` when absent) and broadcast
+/// to all connected WebSocket & SSE clients. Dead senders are pruned automatically.
 pub fn broadcast_new_order(order: &impl serde::Serialize) {
-    if let Ok(json) = serde_json::to_string(order) {
-        broadcast_str(&json);
+    if let Ok(mut val) = serde_json::to_value(order) {
+        if let Some(obj) = val.as_object_mut() {
+            obj.entry("event")
+                .or_insert_with(|| serde_json::Value::String("ORDER_CREATED".to_string()));
+        }
+        if let Ok(json) = serde_json::to_string(&val) {
+            broadcast_str(&json);
+        }
     }
 }
 
