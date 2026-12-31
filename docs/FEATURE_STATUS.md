@@ -1,26 +1,16 @@
 # Feature Implementation Status
 
 | Feature / Domain | Implementation Status | Data Source | Notes |
-|------------------|----------------------|-------------|-------|
-| **Brand Identity & SCSS Tokens** | Completed | SCSS `:root` variables | Exact 5 brand colors, typography tokens (Libre Baskerville + Inter) |
-| **Monorepo Architecture** | Completed | Structure | `frontend/restaurant-web`, `docs/`, `backend/`, `supabase/` |
-| **Data Contracts & Repositories** | Completed | TypeScript Interfaces | Contract-first design ready for Supabase DI injection |
-| **Admin Application Shell** | Completed | Standalone Angular | Collapsible sidebar, Phosphor Icons, topbar, responsive layout |
-| **Admin Dashboard** | Completed | In-Memory Repository | Reactive KPIs, order status breakdown, revenue metrics in INR |
-| **Customer Directory & Profile** | Completed | In-Memory Repository | Search by name/phone, tier filter, add/edit modal, order history |
-| **Table Management & QR Generator**| Completed | In-Memory + SVG/Canvas QR | Capacity, section, status, QR generation, direct preview & print |
-| **Menu Management** | Completed | In-Memory Repository | Category tabs, dish CRUD, portions, variants, add-on groups |
-| **Customer Restaurant Landing** | Completed | In-Memory Repository | Brand cover, hours, contact, table context banner |
-| **Customer Mobile-First Menu** | Completed | In-Memory Repository | Search, sticky categories, dietary filter, dish customization modal |
-| **Interactive Cart & Pricing** | Completed | Angular Signals | Line totals, portion delta, taxes, sticky mobile bottom tray |
-| **Checkout & Simulated Guest ID**| Completed | In-Memory Repository | Phone/name validation, demo OTP verification, instant order creation |
-| **Customer-Specific Coupons** | Completed | In-Memory Repository | Min spend validation, max discount caps, one-tap apply/remove |
-| **Admin Live Orders Queue** | Completed | In-Memory Repository | Status dispatch (`PENDING` -> `ACCEPTED` -> `PREPARING` -> `SERVED` -> `COMPLETED`) |
-| **Customer Order Tracking** | Completed | In-Memory Repository | Live 5-stage timeline synced with admin changes |
-| **Billing & Invoice Printing** | Completed | In-Memory Repository | Itemized bill calculation, GST breakdown, `@media print` styling |
-| **Reservations Management** | Completed | In-Memory Repository | Table booking list, status badges, guest party size |
-| **Loyalty Program** | Completed | In-Memory Repository | Points balance, tier rules, manual points adjustment |
-| **Feedback & Reviews** | Completed | In-Memory Repository | Guest ratings & reviews, administrative resolution note |
-| **Staff Directory** | Completed | In-Memory Repository | Role management (Owner, Manager, Chef, Service, Cashier) |
-| **Settings & Demo Data Reset** | Completed | In-Memory Repository | Profile settings, tax rates, explicit demo data reset button |
-| **Automated Unit & E2E Tests** | Completed | Vitest / Unit Specs | Currency formatting, cart math, coupon eligibility, status flow |
+| --- | --- | --- | --- |
+| **Brand Identity & Design Tokens** | Completed | SCSS `:root` + RN `theme.ts` | Crimson Ember, Bone White, Onyx Black, Gold Leaf, Warm Taupe; Light & Dark mode |
+| **Monorepo Architecture** | Completed | Workspace | `backend/api`, `frontend/restaurant-web`, `customer-menu`, `waiter-app`, `src-tauri`, `whatsapp-bridge`, `supabase/` |
+| **Admin CRM & Desktop Shell** | Completed | Rust Axum + SQLite / Postgres | Collapsible sidebar, live Active Waiters & Unpicked Orders topbar strip, POS shortcuts (`F2`/`F4`/`F8`/`?`) |
+| **Admin Dashboard & P&L Reports** | Completed | Rust Axum + SQLite / Postgres | Real-time KPIs, cash drawer movements, P&L, daily closing |
+| **Table Management & QR Generator** | Completed | Rust Axum + SQLite / Postgres | Capacity, section, status, waiter assignment, QR generation & print |
+| **Menu, Inventory & Recipes** | Completed | Rust Axum + SQLite / Postgres | Category tabs, dish CRUD, variants/add-ons, recipe stock deduction & POs |
+| **Standalone LAN Kitchen Display (`/kds`)** | Completed | Rust Axum SSE + SQLite | Dedicated 2nd-screen kitchen terminal (`Started`/`Ready`), audio alerts, dark/light mode, Head Chef login |
+| **Waiter Mobile App (`waiter-app/`)** | Completed | Expo SDK 59 + SSE + SecureStore | Table claim/release, order details, dish ordering, duty guard, attendance calendar, Dynaura toasts, lock-screen alerts, haptics, attention vibration |
+| **Customer QR Ordering (`customer-menu/`)** | Completed | Next.js 16 + Rust API | Mobile-first menu, cart, coupon apply, guest OTP, UPI Pay-at-Table, live order tracking |
+| **Billing, Split Bills & Thermal Printing** | Completed | Rust Axum + ESC/POS | Itemized GST/round-off, session settlement, split bills, refunds, 58mm/80mm ESC/POS printing |
+| **WhatsApp Bridge (`whatsapp-bridge/`)** | Completed | Node + Baileys (`127.0.0.1:3001`) | QR pairing, fresh connect, bill/OTP delivery, role-restricted `/send` |
+| **Security & Performance Hardening** | Completed | Rust + RN + Node | JWT `token_version` revocation, auth throttling, LAN route RBAC, `SecureStore`, batch payroll queries, bounded SSE/throttle buffers |

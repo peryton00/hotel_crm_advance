@@ -155,7 +155,35 @@ jobs:
         run: npm run build
 
   # =========================================================================
-  # 4. SUPABASE SCHEMA VALIDATION
+  # 4. WAITER APP & WHATSAPP BRIDGE CI
+  # =========================================================================
+  waiter-app-ci:
+    name: Waiter Mobile App & WhatsApp Bridge
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: waiter-app/package-lock.json
+
+      - name: Install waiter-app dependencies
+        working-directory: waiter-app
+        run: npm ci
+
+      - name: Typecheck waiter-app
+        working-directory: waiter-app
+        run: npx tsc --noEmit
+
+      - name: Syntax check whatsapp-bridge
+        run: node --check whatsapp-bridge/index.js
+
+  # =========================================================================
+  # 5. SUPABASE SCHEMA VALIDATION
   # =========================================================================
   migrations-lint:
     name: Supabase Database Schemas
@@ -174,11 +202,11 @@ jobs:
           echo "All required Supabase SQL files are present and tracked."
 
   # =========================================================================
-  # 5. DEPLOYMENT TRIGGER (Optional Webhook for Koyeb / Render)
+  # 6. DEPLOYMENT TRIGGER (Optional Webhook for Koyeb / Render)
   # =========================================================================
   deploy:
     name: Deployment Webhook Trigger
-    needs: [ backend-ci, frontend-ci, customer-menu-ci, migrations-lint ]
+    needs: [ backend-ci, frontend-ci, customer-menu-ci, waiter-app-ci, migrations-lint ]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
