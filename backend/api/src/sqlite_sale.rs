@@ -4359,6 +4359,18 @@ mod sale_tests {
         assert_eq!(st, 200);
         assert_eq!(me_res["data"]["is_on_duty"], false);
 
+        // Admin staff list also reflects is_on_duty = 0
+        let (st, staff_list) =
+            call(&app, "GET", "restaurants/staff", Value::Null, &admin_token).await;
+        assert_eq!(st, 200, "{staff_list}");
+        let waiter_row = staff_list["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == waiter_id)
+            .unwrap();
+        assert_eq!(waiter_row["is_on_duty"], false);
+
         // Off-duty section waiter is skipped by section fallback
         let (st, req1) = call(
             &app,

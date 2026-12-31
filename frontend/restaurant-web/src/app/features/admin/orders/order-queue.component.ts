@@ -8713,6 +8713,7 @@ export class OrderQueueComponent {
     this.staffMembers().filter(
       (s) =>
         s.status === 'ACTIVE' &&
+        s.isOnDuty !== false &&
         ['WAITER', 'CAPTAIN', 'STAFF'].includes((s.role || '').toUpperCase()),
     ),
   );

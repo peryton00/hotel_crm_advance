@@ -8763,6 +8763,7 @@ export class TableListComponent implements OnInit {
     this.staffMembers().filter(
       (s) =>
         s.status === 'ACTIVE' &&
+        s.isOnDuty !== false &&
         ['WAITER', 'CAPTAIN', 'STAFF'].includes((s.role || '').toUpperCase()),
     ),
   );

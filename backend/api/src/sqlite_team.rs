@@ -45,7 +45,7 @@ async fn admin(
 ) -> Result<(String, String, String, String), AppError> {
     authorize(s, h, &["ADMIN"], None).await
 }
-const COLUMNS:&str="id,restaurant_id,name,role,email,login_id,phone,shift,assigned_section,monthly_salary_paise,payroll_cycle_start_day,is_active,permissions,created_at,updated_at";
+const COLUMNS:&str="id,restaurant_id,name,role,email,login_id,phone,shift,assigned_section,monthly_salary_paise,payroll_cycle_start_day,is_active,is_on_duty,permissions,created_at,updated_at";
 fn safe(row: sqlx::sqlite::SqliteRow) -> Result<Value, AppError> {
     let mut data = record(row)?;
     data["permissions"] = serde_json::from_str(data["permissions"].as_str().unwrap_or("[]"))
