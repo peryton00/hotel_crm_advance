@@ -98,19 +98,6 @@ import { WhatsAppBridgeService } from '../../core/services/whatsapp-bridge.servi
               </a>
             }
 
-            @if (auth.canAccess('kds')) {
-              <a
-                routerLink="/admin/kds"
-                routerLinkActive="active"
-                class="nav-item"
-                (click)="closeMobileMenu()"
-                [attr.title]="isSidebarCollapsed() ? 'Kitchen Display (F6)' : null"
-              >
-                <i class="ph ph-cooking-pot"></i>
-                <span class="nav-text">Kitchen Display</span>
-              </a>
-            }
-
             @if (auth.canAccess('tables')) {
               <a
                 routerLink="/admin/tables"
@@ -2888,7 +2875,6 @@ export class AdminLayoutComponent {
   readonly shortcutItems = [
     { key: 'F2', label: 'Live Orders' },
     { key: 'F4', label: 'Billing Queue' },
-    { key: 'F6', label: 'Kitchen Display (KDS)' },
     { key: 'F8', label: 'Tables & Floor' },
     { key: '?', label: 'Show / Hide Shortcuts' },
     { key: 'Esc', label: 'Close Active Modal' },
@@ -2926,7 +2912,6 @@ export class AdminLayoutComponent {
     const routeMap: Record<string, string> = {
       F2: '/admin/orders',
       F4: '/admin/billing',
-      F6: '/admin/kds',
       F8: '/admin/tables',
     };
     const dest = routeMap[event.key];

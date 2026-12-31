@@ -107,11 +107,6 @@ export const routes: Routes = [
           ),
       },
       {
-        path: 'kds',
-        loadComponent: () =>
-          import('./features/admin/kds/kds-board.component').then((m) => m.KdsBoardComponent),
-      },
-      {
         path: 'orders/:orderId',
         loadComponent: () =>
           import('./features/admin/orders/order-detail.component').then(
