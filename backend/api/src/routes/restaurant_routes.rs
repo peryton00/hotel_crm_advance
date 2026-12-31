@@ -613,26 +613,37 @@ fn staff_profile_json(member: &StaffMember) -> serde_json::Value {
     })
 }
 
+#[derive(Debug, Deserialize)]
+pub struct MySummaryQuery {
+    pub month: Option<String>,
+}
+
 pub async fn get_my_summary(
     State(pool): State<PgPool>,
     tenant: TenantContext,
+    axum::extract::Query(q): axum::extract::Query<MySummaryQuery>,
 ) -> Result<impl IntoResponse, AppError> {
     use chrono::Datelike;
 
     let member = resolve_caller_staff(&pool, &tenant).await?;
 
-    let (tz, month_str): (String, String) = sqlx::query_as(
+    let (tz, default_month): (String, String) = sqlx::query_as(
         "SELECT COALESCE(NULLIF(timezone, ''), 'Asia/Kolkata'), to_char(now() AT TIME ZONE COALESCE(NULLIF(timezone, ''), 'Asia/Kolkata'), 'YYYY-MM') FROM restaurants WHERE id = $1",
     )
     .bind(tenant.restaurant_id)
     .fetch_one(&pool)
     .await?;
 
+    let month_str = q
+        .month
+        .filter(|m| !m.trim().is_empty())
+        .unwrap_or(default_month);
     let first = chrono::NaiveDate::parse_from_str(&format!("{month_str}-01"), "%Y-%m-%d")
-        .map_err(|_| AppError::Internal("Failed to compute payroll cycle".into()))?;
+        .map_err(|_| AppError::BadRequest("Use YYYY-MM for the month".into()))?;
     let following = first
         .checked_add_months(chrono::Months::new(1))
         .ok_or_else(|| AppError::Internal("Payroll month out of range".into()))?;
+    let month_end = following.pred_opt().unwrap_or(first);
     let cycle_start_day = member.payroll_cycle_start_day.unwrap_or(1).clamp(1, 28) as u32;
     let (cycle_start, cycle_end) = if cycle_start_day == 1 {
         let e = following.pred_opt().unwrap_or(first);
@@ -736,7 +747,79 @@ pub async fn get_my_summary(
         Vec::new()
     };
 
+    let att_rows: Vec<(chrono::NaiveDate, String)> = sqlx::query_as(
+        "SELECT attendance_date, UPPER(status) FROM staff_attendance WHERE restaurant_id = $1 AND staff_id = $2 AND attendance_date BETWEEN $3 AND $4 ORDER BY attendance_date ASC",
+    )
+    .bind(tenant.restaurant_id)
+    .bind(member.id)
+    .bind(first)
+    .bind(month_end)
+    .fetch_all(&pool)
+    .await
+    .unwrap_or_default();
+
+    let order_day_rows: Vec<(chrono::NaiveDate, i64, i64, i64)> = sqlx::query_as(
+        r#"
+        SELECT (created_at AT TIME ZONE $3)::date AS day_date,
+               COUNT(*)::bigint,
+               COUNT(DISTINCT NULLIF(seating_session_id::text, ''))::bigint,
+               COALESCE(SUM(total_amount_paise), 0)::bigint
+        FROM orders
+        WHERE restaurant_id = $1
+          AND COALESCE(assigned_waiter_id, server_staff_id) = $2
+          AND UPPER(payment_status) = 'PAID'
+          AND UPPER(status) != 'CANCELLED'
+          AND (created_at AT TIME ZONE $3)::date BETWEEN $4 AND $5
+        GROUP BY day_date
+        ORDER BY day_date ASC
+        "#,
+    )
+    .bind(tenant.restaurant_id)
+    .bind(member.id)
+    .bind(&tz)
+    .bind(first)
+    .bind(month_end)
+    .fetch_all(&pool)
+    .await
+    .unwrap_or_default();
+
+    let mut day_map: std::collections::BTreeMap<String, serde_json::Value> =
+        std::collections::BTreeMap::new();
+    for (d, st) in att_rows {
+        let ds = d.to_string();
+        day_map.insert(
+            ds.clone(),
+            serde_json::json!({
+                "date": ds,
+                "attendance_status": st,
+                "orders_served_count": 0,
+                "tables_served_count": 0,
+                "sales_total_paise": 0,
+            }),
+        );
+    }
+    for (d, o_cnt, t_cnt, sales) in order_day_rows {
+        let ds = d.to_string();
+        let entry = day_map.entry(ds.clone()).or_insert_with(|| {
+            serde_json::json!({
+                "date": ds,
+                "attendance_status": serde_json::Value::Null,
+                "orders_served_count": 0,
+                "tables_served_count": 0,
+                "sales_total_paise": 0,
+            })
+        });
+        if let Some(obj) = entry.as_object_mut() {
+            obj.insert("orders_served_count".into(), serde_json::json!(o_cnt));
+            obj.insert("tables_served_count".into(), serde_json::json!(t_cnt));
+            obj.insert("sales_total_paise".into(), serde_json::json!(sales));
+        }
+    }
+    let days: Vec<serde_json::Value> = day_map.into_values().collect();
+
     Ok(Json(ApiResponse::success(json!({
+        "month": month_str,
+        "days": days,
         "profile": staff_profile_json(&member),
         "attendance": {
             "cycle_start_date": cycle_start.to_string(),

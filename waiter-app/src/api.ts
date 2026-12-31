@@ -256,7 +256,17 @@ export interface StaffPayrollEntry {
   [key: string]: unknown;
 }
 
+export interface StaffCalendarDay {
+  date: string;
+  attendance_status: string | null;
+  orders_served_count: number;
+  tables_served_count: number;
+  sales_total_paise: number;
+}
+
 export interface StaffMeSummary {
+  month?: string;
+  days?: StaffCalendarDay[];
   profile: {
     id: string;
     name: string;
@@ -283,8 +293,9 @@ export interface StaffMeSummary {
   payroll_entries: StaffPayrollEntry[];
 }
 
-export async function getMySummary(): Promise<StaffMeSummary> {
-  return request<StaffMeSummary>('/staff/me/summary');
+export async function getMySummary(month?: string): Promise<StaffMeSummary> {
+  const qs = month ? `?month=${encodeURIComponent(month)}` : '';
+  return request<StaffMeSummary>(`/staff/me/summary${qs}`);
 }
 
 export async function updateMyProfile(phone: string): Promise<{ phone?: string | null }> {

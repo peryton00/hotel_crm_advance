@@ -22,6 +22,7 @@ import {
   releaseAllMyTables,
   setApiBaseUrl,
   setDutyStatus,
+  StaffCalendarDay,
   StaffMeSummary,
   StaffUser,
   updateMyProfile,
@@ -37,6 +38,41 @@ interface AccountScreenProps {
 }
 
 type ActiveSheet = 'stats' | 'phone' | 'server' | 'password' | null;
+type CalendarFilter = 'ALL' | 'PRESENT' | 'HALF_DAY' | 'LEAVE' | 'ABSENT' | 'SERVED';
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const FILTER_OPTIONS: Array<{ key: CalendarFilter; label: string }> = [
+  { key: 'ALL', label: 'All' },
+  { key: 'PRESENT', label: 'Present' },
+  { key: 'HALF_DAY', label: 'Half' },
+  { key: 'LEAVE', label: 'Leave' },
+  { key: 'ABSENT', label: 'Absent' },
+  { key: 'SERVED', label: 'Served > 0' },
+];
+
+function currentMonthKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function shiftMonthKey(monthKey: string, delta: number): string {
+  const [yStr, mStr] = monthKey.split('-');
+  const d = new Date(Number(yStr), Number(mStr) - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function formatMonthTitle(monthKey: string): string {
+  const [yStr, mStr] = monthKey.split('-');
+  const d = new Date(Number(yStr), Number(mStr) - 1, 1);
+  return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+
+function todayDateKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+}
 
 export function AccountScreen({ user, onUserChange, onSignOut }: AccountScreenProps) {
   const { isDark, colors, shared, toggleTheme } = useTheme();
@@ -47,6 +83,10 @@ export function AccountScreen({ user, onUserChange, onSignOut }: AccountScreenPr
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [sheet, setSheet] = useState<ActiveSheet>(null);
+  const [calendarMonth, setCalendarMonth] = useState(currentMonthKey);
+  const [calendarFilter, setCalendarFilter] = useState<CalendarFilter>('ALL');
+  const [selectedDate, setSelectedDate] = useState(todayDateKey);
+  const [monthLoading, setMonthLoading] = useState(false);
 
   const [phone, setPhone] = useState(user.phone || '');
   const [savingPhone, setSavingPhone] = useState(false);
@@ -67,43 +107,87 @@ export function AccountScreen({ user, onUserChange, onSignOut }: AccountScreenPr
 
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  const loadAccountData = useCallback(async () => {
-    try {
-      const [sum, tbls, url, perm] = await Promise.all([
-        getMySummary().catch(() => null),
-        listTables().catch(() => []),
-        getApiBaseUrl(),
-        Notifications.getPermissionsAsync().catch(() => ({ status: 'undetermined' as const })),
-      ]);
-      if (sum) {
-        setSummary(sum);
-        setPhone(sum.profile.phone || '');
-        onUserChange({
-          phone: sum.profile.phone ?? undefined,
-          shift: sum.profile.shift ?? undefined,
-          assigned_section: sum.profile.assigned_section ?? undefined,
-          is_on_duty: sum.profile.is_on_duty,
-        });
+  const loadAccountData = useCallback(
+    async (targetMonth = calendarMonth) => {
+      try {
+        const [sum, tbls, url, perm] = await Promise.all([
+          getMySummary(targetMonth).catch(() => null),
+          listTables().catch(() => []),
+          getApiBaseUrl(),
+          Notifications.getPermissionsAsync().catch(() => ({ status: 'undetermined' as const })),
+        ]);
+        if (sum) {
+          setSummary(sum);
+          setPhone(sum.profile.phone || '');
+          onUserChange({
+            phone: sum.profile.phone ?? undefined,
+            shift: sum.profile.shift ?? undefined,
+            assigned_section: sum.profile.assigned_section ?? undefined,
+            is_on_duty: sum.profile.is_on_duty,
+          });
+        }
+        setClaimedTableIds(tbls.filter((t) => t.assigned_waiter_id === user.id).map((t) => t.id));
+        setActiveUrl(url);
+        if (url === DEFAULT_API_BASE_URL) {
+          setServerMode('cloud');
+        } else {
+          setServerMode('lan');
+          const host = url.replace(/^https?:\/\//i, '').replace(/\/api\/v1$/, '').replace(/:3000$/, '');
+          if (host) setLanIp(host);
+        }
+        setPushPerm(perm.status);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+        setMonthLoading(false);
       }
-      setClaimedTableIds(tbls.filter((t) => t.assigned_waiter_id === user.id).map((t) => t.id));
-      setActiveUrl(url);
-      if (url === DEFAULT_API_BASE_URL) {
-        setServerMode('cloud');
-      } else {
-        setServerMode('lan');
-        const host = url.replace(/^https?:\/\//i, '').replace(/\/api\/v1$/, '').replace(/:3000$/, '');
-        if (host) setLanIp(host);
-      }
-      setPushPerm(perm.status);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [user.id, onUserChange]);
+    },
+    [calendarMonth, user.id, onUserChange]
+  );
 
   useEffect(() => {
-    void loadAccountData();
-  }, [loadAccountData]);
+    void loadAccountData(calendarMonth);
+  }, [loadAccountData, calendarMonth]);
+
+  const daysByDate = useMemo(() => {
+    const map = new Map<string, StaffCalendarDay>();
+    for (const d of summary?.days || []) {
+      map.set(d.date, d);
+    }
+    return map;
+  }, [summary?.days]);
+
+  const calendarCells = useMemo(() => {
+    const [yStr, mStr] = calendarMonth.split('-');
+    const year = Number(yStr);
+    const monthIdx = Number(mStr) - 1;
+    const firstWeekday = new Date(year, monthIdx, 1).getDay();
+    const totalDays = new Date(year, monthIdx + 1, 0).getDate();
+    const cells: Array<{ key: string; dayNum: number | null; dateStr: string | null }> = [];
+    for (let i = 0; i < firstWeekday; i++) {
+      cells.push({ key: `pad-${i}`, dayNum: null, dateStr: null });
+    }
+    for (let d = 1; d <= totalDays; d++) {
+      const dateStr = `${calendarMonth}-${String(d).padStart(2, '0')}`;
+      cells.push({ key: dateStr, dayNum: d, dateStr });
+    }
+    return cells;
+  }, [calendarMonth]);
+
+  function matchesCalendarFilter(day: StaffCalendarDay | undefined): boolean {
+    if (calendarFilter === 'ALL') return true;
+    if (calendarFilter === 'SERVED') return (day?.orders_served_count ?? 0) > 0;
+    const st = (day?.attendance_status || '').toUpperCase();
+    if (calendarFilter === 'LEAVE') return st === 'PAID_LEAVE' || st === 'LEAVE';
+    return st === calendarFilter;
+  }
+
+  function handleChangeMonth(delta: number) {
+    const next = shiftMonthKey(calendarMonth, delta);
+    setCalendarMonth(next);
+    setSelectedDate(`${next}-01`);
+    setMonthLoading(true);
+  }
 
   const profile = summary?.profile;
   const isOnDuty = profile?.is_on_duty ?? user.is_on_duty ?? true;
@@ -518,42 +602,187 @@ export function AccountScreen({ user, onUserChange, onSignOut }: AccountScreenPr
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
             {sheet === 'stats' ? (
-              <>
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
                 <View style={styles.sheetHeader}>
                   <Text style={styles.sheetTitle}>Performance & Attendance</Text>
                   <Pressable onPress={() => setSheet(null)}>
                     <Ionicons name="close" size={22} color={colors.ink} />
                   </Pressable>
                 </View>
-                <View style={styles.kpiRow}>
-                  <View style={styles.kpiBox}>
-                    <Text style={[styles.kpiNum, shared.tabular]}>
-                      {summary?.performance.tables_served_count ?? 0}
-                    </Text>
-                    <Text style={styles.kpiLabel}>Tables Paid</Text>
-                  </View>
-                  <View style={styles.kpiBox}>
-                    <Text style={[styles.kpiNum, shared.tabular]}>
-                      {summary?.performance.orders_served_count ?? 0}
-                    </Text>
-                    <Text style={styles.kpiLabel}>Orders Paid</Text>
-                  </View>
-                  <View style={styles.kpiBox}>
-                    <Text style={[styles.kpiNum, shared.tabular]}>
-                      {summary?.attendance.present_days ?? 0}
-                    </Text>
-                    <Text style={styles.kpiLabel}>Present</Text>
-                  </View>
+
+                {/* Month Switcher */}
+                <View style={styles.monthBar}>
+                  <Pressable
+                    onPress={() => handleChangeMonth(-1)}
+                    style={({ pressed }) => [styles.monthNavBtn, pressed && shared.pressed]}
+                  >
+                    <Ionicons name="chevron-back" size={18} color={colors.ink} />
+                  </Pressable>
+                  <Text style={styles.monthTitle}>{formatMonthTitle(calendarMonth)}</Text>
+                  <Pressable
+                    onPress={() => handleChangeMonth(1)}
+                    style={({ pressed }) => [styles.monthNavBtn, pressed && shared.pressed]}
+                  >
+                    <Ionicons name="chevron-forward" size={18} color={colors.ink} />
+                  </Pressable>
                 </View>
+
+                {/* Filter Pills */}
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.filterRow}
+                >
+                  {FILTER_OPTIONS.map((opt) => {
+                    const active = calendarFilter === opt.key;
+                    return (
+                      <Pressable
+                        key={opt.key}
+                        onPress={() => setCalendarFilter(opt.key)}
+                        style={[styles.filterPill, active && styles.filterPillActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.filterPillText,
+                            active && styles.filterPillTextActive,
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+
+                {/* Calendar Grid */}
+                <View style={styles.calBox}>
+                  <View style={styles.calWeekRow}>
+                    {WEEKDAYS.map((wd) => (
+                      <Text key={wd} style={styles.calWeekText}>
+                        {wd}
+                      </Text>
+                    ))}
+                  </View>
+                  {monthLoading ? (
+                    <ActivityIndicator style={{ paddingVertical: 28 }} color={colors.primary} />
+                  ) : (
+                    <View style={styles.calGrid}>
+                      {calendarCells.map((cell) => {
+                        if (!cell.dateStr || cell.dayNum === null) {
+                          return <View key={cell.key} style={styles.calCellEmpty} />;
+                        }
+                        const info = daysByDate.get(cell.dateStr);
+                        const st = (info?.attendance_status || '').toUpperCase();
+                        const isSelected = selectedDate === cell.dateStr;
+                        const matches = matchesCalendarFilter(info);
+                        const dotColor =
+                          st === 'PRESENT'
+                            ? colors.success
+                            : st === 'HALF_DAY'
+                              ? colors.warn
+                              : st === 'PAID_LEAVE' || st === 'LEAVE'
+                                ? colors.accent
+                                : st === 'ABSENT'
+                                  ? colors.urgent
+                                  : 'transparent';
+
+                        return (
+                          <Pressable
+                            key={cell.key}
+                            onPress={() => setSelectedDate(cell.dateStr!)}
+                            style={[
+                              styles.calCell,
+                              isSelected && styles.calCellSelected,
+                              !matches && { opacity: 0.25 },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.calDayNum,
+                                shared.tabular,
+                                isSelected && { color: '#FFFFFF' },
+                              ]}
+                            >
+                              {cell.dayNum}
+                            </Text>
+                            <View style={styles.calMetaRow}>
+                              {dotColor !== 'transparent' ? (
+                                <View style={[styles.calDot, { backgroundColor: dotColor }]} />
+                              ) : null}
+                              {(info?.orders_served_count ?? 0) > 0 ? (
+                                <Text
+                                  style={[
+                                    styles.calServeTag,
+                                    shared.tabular,
+                                    isSelected && { color: '#FFFFFF' },
+                                  ]}
+                                >
+                                  {info!.orders_served_count}
+                                </Text>
+                              ) : null}
+                            </View>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+
+                {/* Selected Day Detail */}
+                {(() => {
+                  const sel = daysByDate.get(selectedDate);
+                  const st = (sel?.attendance_status || '').toUpperCase();
+                  const stLabel =
+                    st === 'PRESENT'
+                      ? 'Present'
+                      : st === 'HALF_DAY'
+                        ? 'Half Day'
+                        : st === 'PAID_LEAVE' || st === 'LEAVE'
+                          ? 'Paid Leave'
+                          : st === 'ABSENT'
+                            ? 'Absent'
+                            : 'No Record';
+                  return (
+                    <View style={styles.dayDetailCard}>
+                      <View style={styles.dayDetailHead}>
+                        <Text style={styles.dayDetailDate}>{selectedDate}</Text>
+                        <Text style={styles.dayDetailStatus}>{stLabel}</Text>
+                      </View>
+                      <View style={styles.kpiRow}>
+                        <View style={styles.kpiBox}>
+                          <Text style={[styles.kpiNum, shared.tabular]}>
+                            {sel?.tables_served_count ?? 0}
+                          </Text>
+                          <Text style={styles.kpiLabel}>Tables</Text>
+                        </View>
+                        <View style={styles.kpiBox}>
+                          <Text style={[styles.kpiNum, shared.tabular]}>
+                            {sel?.orders_served_count ?? 0}
+                          </Text>
+                          <Text style={styles.kpiLabel}>Orders</Text>
+                        </View>
+                        <View style={styles.kpiBox}>
+                          <Text style={[styles.kpiNum, shared.tabular]}>
+                            {formatPaise(sel?.sales_total_paise ?? 0)}
+                          </Text>
+                          <Text style={styles.kpiLabel}>Sales</Text>
+                        </View>
+                      </View>
+                    </View>
+                  );
+                })()}
+
+                {/* Cycle Summary & Payroll */}
                 <Text style={styles.sheetMeta}>
-                  Cycle: {summary?.attendance.cycle_start_date || '—'} to{' '}
-                  {summary?.attendance.cycle_end_date || '—'} · Half:{' '}
+                  Cycle Totals: {summary?.performance.tables_served_count ?? 0} tables ·{' '}
+                  {summary?.performance.orders_served_count ?? 0} orders · Present:{' '}
+                  {summary?.attendance.present_days ?? 0} · Half:{' '}
                   {summary?.attendance.half_days ?? 0} · Leave:{' '}
                   {summary?.attendance.leave_days ?? 0} · Absent:{' '}
                   {summary?.attendance.absent_days ?? 0}
                 </Text>
                 {(summary?.payroll_entries || []).length > 0 ? (
-                  <ScrollView style={{ maxHeight: 200 }}>
+                  <View>
                     {summary!.payroll_entries.map((p) => (
                       <View key={p.id} style={styles.payrollRow}>
                         <Text style={styles.payrollType}>
@@ -564,11 +793,11 @@ export function AccountScreen({ user, onUserChange, onSignOut }: AccountScreenPr
                         </Text>
                       </View>
                     ))}
-                  </ScrollView>
+                  </View>
                 ) : (
                   <Text style={styles.sheetMeta}>No payroll entries this cycle.</Text>
                 )}
-              </>
+              </ScrollView>
             ) : null}
 
             {sheet === 'phone' ? (
@@ -847,7 +1076,80 @@ const createStyles = (colors: ThemeColors) =>
       borderColor: colors.border,
       padding: 20,
       gap: 14,
+      maxHeight: '90%',
     },
+    monthBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    monthNavBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    monthTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
+    filterRow: { gap: 8, paddingVertical: 2 },
+    filterPill: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+      backgroundColor: colors.chipBg,
+    },
+    filterPillActive: { backgroundColor: colors.primary },
+    filterPillText: { fontSize: 12, fontWeight: '700', color: colors.ink },
+    filterPillTextActive: { color: '#FFFFFF' },
+    calBox: {
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.bg,
+      padding: 10,
+      gap: 6,
+    },
+    calWeekRow: { flexDirection: 'row' },
+    calWeekText: {
+      width: '14.28%',
+      textAlign: 'center',
+      fontSize: 11,
+      fontWeight: '700',
+      color: colors.muted,
+    },
+    calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+    calCellEmpty: { width: '14.28%', height: 44 },
+    calCell: {
+      width: '14.28%',
+      height: 44,
+      borderRadius: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 2,
+    },
+    calCellSelected: { backgroundColor: colors.primary },
+    calDayNum: { fontSize: 13, fontWeight: '700', color: colors.ink },
+    calMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 12 },
+    calDot: { width: 6, height: 6, borderRadius: 3 },
+    calServeTag: { fontSize: 9, fontWeight: '800', color: colors.primary },
+    dayDetailCard: {
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.bg,
+      padding: 12,
+      gap: 10,
+    },
+    dayDetailHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    dayDetailDate: { fontSize: 14, fontWeight: '700', color: colors.ink },
+    dayDetailStatus: { fontSize: 12, fontWeight: '800', color: colors.primary },
     sheetHeader: {
       flexDirection: 'row',
       alignItems: 'center',

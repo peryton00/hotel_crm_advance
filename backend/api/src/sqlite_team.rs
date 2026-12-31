@@ -466,7 +466,11 @@ async fn create_payroll_entry(
 
 const PROFILE_COLUMNS: &str = "id,name,role,login_id,phone,shift,assigned_section,is_on_duty";
 
-async fn my_summary(State(s): State<StaffState>, h: HeaderMap) -> Response {
+async fn my_summary(
+    State(s): State<StaffState>,
+    h: HeaderMap,
+    Query(q): Query<AttendanceQuery>,
+) -> Response {
     let (staff_id, _, _, rid) = identity(&s, &h).await?;
     let profile_row = sqlx::query(&format!(
         "SELECT {PROFILE_COLUMNS}, payroll_cycle_start_day FROM users WHERE id = ? AND restaurant_id = ? AND is_active = 1"
@@ -485,12 +489,17 @@ async fn my_summary(State(s): State<StaffState>, h: HeaderMap) -> Response {
         .unwrap_or(1)
         .clamp(1, 28);
 
-    let month = default_payroll_month();
+    let month = q
+        .month
+        .filter(|m| !m.trim().is_empty())
+        .unwrap_or_else(default_payroll_month);
     let first = chrono::NaiveDate::parse_from_str(&format!("{month}-01"), "%Y-%m-%d")
-        .map_err(|_| AppError::Internal("Failed to compute payroll cycle".into()))?;
+        .map_err(|_| bad("Use YYYY-MM for the month"))?;
     let following = first
         .checked_add_months(chrono::Months::new(1))
         .ok_or_else(|| AppError::Internal("Invalid month".into()))?;
+    let month_start = first.to_string();
+    let month_end = following.pred_opt().unwrap_or(first).to_string();
     let offset = chrono::Duration::days(cycle_start_day - 1);
     let cycle_start = (first + offset).to_string();
     let cycle_end = (following + offset - chrono::Duration::days(1)).to_string();
@@ -539,6 +548,71 @@ async fn my_summary(State(s): State<StaffState>, h: HeaderMap) -> Response {
     .fetch_one(&s.pool)
     .await?;
 
+    let att_rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT attendance_date, UPPER(status)
+         FROM staff_attendance
+         WHERE restaurant_id = ? AND staff_id = ? AND attendance_date BETWEEN ? AND ?
+         ORDER BY attendance_date ASC",
+    )
+    .bind(&rid)
+    .bind(&staff_id)
+    .bind(&month_start)
+    .bind(&month_end)
+    .fetch_all(&s.pool)
+    .await?;
+
+    let order_day_rows: Vec<(String, i64, i64, i64)> = sqlx::query_as(
+        "SELECT date(created_at, '+330 minutes') AS day_str,
+                count(*),
+                count(DISTINCT NULLIF(seating_session_id, '')),
+                coalesce(sum(total_amount_paise), 0)
+         FROM orders
+         WHERE restaurant_id = ?
+           AND COALESCE(assigned_waiter_id, server_staff_id) = ?
+           AND UPPER(payment_status) = 'PAID'
+           AND UPPER(status) != 'CANCELLED'
+           AND date(created_at, '+330 minutes') BETWEEN ? AND ?
+         GROUP BY day_str
+         ORDER BY day_str ASC",
+    )
+    .bind(&rid)
+    .bind(&staff_id)
+    .bind(&month_start)
+    .bind(&month_end)
+    .fetch_all(&s.pool)
+    .await?;
+
+    let mut day_map: std::collections::BTreeMap<String, Value> = std::collections::BTreeMap::new();
+    for (d, st) in att_rows {
+        day_map.insert(
+            d.clone(),
+            json!({
+                "date": d,
+                "attendance_status": st,
+                "orders_served_count": 0,
+                "tables_served_count": 0,
+                "sales_total_paise": 0,
+            }),
+        );
+    }
+    for (d, o_cnt, t_cnt, sales) in order_day_rows {
+        let entry = day_map.entry(d.clone()).or_insert_with(|| {
+            json!({
+                "date": d,
+                "attendance_status": Value::Null,
+                "orders_served_count": 0,
+                "tables_served_count": 0,
+                "sales_total_paise": 0,
+            })
+        });
+        if let Some(obj) = entry.as_object_mut() {
+            obj.insert("orders_served_count".into(), json!(o_cnt));
+            obj.insert("tables_served_count".into(), json!(t_cnt));
+            obj.insert("sales_total_paise".into(), json!(sales));
+        }
+    }
+    let days: Vec<Value> = day_map.into_values().collect();
+
     let payroll_rows = sqlx::query(
         "SELECT * FROM staff_payroll_entries
          WHERE restaurant_id = ? AND staff_id = ?
@@ -555,6 +629,8 @@ async fn my_summary(State(s): State<StaffState>, h: HeaderMap) -> Response {
         .collect::<Result<Vec<_>, _>>()?;
 
     ok(json!({
+        "month": month,
+        "days": days,
         "profile": profile,
         "attendance": {
             "cycle_start_date": cycle_start,
