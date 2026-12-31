@@ -315,11 +315,10 @@ pub async fn claim_table(
         ));
     }
     let has_active_order: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM orders WHERE restaurant_id = $1 AND table_id = $2 AND seating_session_id::text = $3 AND UPPER(status) IN ('PENDING','CONFIRMED','ACCEPTED','PREPARING','IN_PREPARATION','READY','SERVED') AND UPPER(COALESCE(payment_status,'PENDING')) != 'PAID')",
+        "SELECT EXISTS(SELECT 1 FROM orders WHERE restaurant_id = $1 AND table_id = $2 AND UPPER(status::text) NOT IN ('COMPLETED','CANCELLED') AND UPPER(COALESCE(payment_status::text,'UNPAID')) NOT IN ('PAID','REFUNDED'))",
     )
     .bind(tenant.restaurant_id)
     .bind(table_id)
-    .bind(session_id.as_deref().unwrap_or(""))
     .fetch_one(&pool)
     .await?;
     if !has_active_order {

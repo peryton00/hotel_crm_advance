@@ -245,11 +245,10 @@ async fn claim_table(
         return Err(bad("Table has no active seating session to claim"));
     }
     let has_active_order: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM orders WHERE restaurant_id=?1 AND table_id=?2 AND seating_session_id=?3 AND UPPER(status) IN ('PENDING','ACCEPTED','PREPARING','READY','SERVED') AND UPPER(COALESCE(payment_status,'UNPAID'))!='PAID')",
+        "SELECT EXISTS(SELECT 1 FROM orders WHERE restaurant_id=?1 AND table_id=?2 AND UPPER(status) NOT IN ('COMPLETED','CANCELLED') AND UPPER(COALESCE(payment_status,'UNPAID')) NOT IN ('PAID','REFUNDED'))",
     )
     .bind(&rid)
     .bind(&id)
-    .bind(session_id.as_deref().unwrap_or(""))
     .fetch_one(&mut *tx)
     .await?;
     if !has_active_order {
@@ -270,17 +269,14 @@ async fn claim_table(
     .bind(&rid)
     .fetch_one(&mut *tx)
     .await?;
-    if let Some(ref sid) = session_id {
-        sqlx::query(
-            "UPDATE orders SET assigned_waiter_id=COALESCE(assigned_waiter_id, ?1) WHERE restaurant_id=?2 AND table_id=?3 AND seating_session_id=?4 AND status!='CANCELLED'",
-        )
-        .bind(&staff_id)
-        .bind(&rid)
-        .bind(&id)
-        .bind(sid)
-        .execute(&mut *tx)
-        .await?;
-    }
+    sqlx::query(
+        "UPDATE orders SET assigned_waiter_id=COALESCE(assigned_waiter_id, ?1) WHERE restaurant_id=?2 AND table_id=?3 AND UPPER(status) NOT IN ('COMPLETED','CANCELLED') AND UPPER(COALESCE(payment_status,'UNPAID')) NOT IN ('PAID','REFUNDED')",
+    )
+    .bind(&staff_id)
+    .bind(&rid)
+    .bind(&id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     let val = record(row)?;
     if let (Ok(tid), Ok(wid)) = (Uuid::parse_str(&id), Uuid::parse_str(&staff_id)) {
