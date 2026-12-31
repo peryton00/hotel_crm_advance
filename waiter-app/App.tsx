@@ -65,6 +65,7 @@ function WaiterAppShell() {
     targetTab: TabKey;
   } | null>(null);
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seenAlertIdsRef = useRef<Set<string> | null>(null);
 
   const isOnDuty = session?.user.is_on_duty ?? true;
 
@@ -79,16 +80,57 @@ function WaiterAppShell() {
     []
   );
 
+  const notifyServiceRequest = useCallback(
+    (sr: {
+      id?: string;
+      request_type?: string;
+      table_number?: string | null;
+      note?: string | null;
+    }) => {
+      if (!isOnDuty) return;
+      if (sr.id) {
+        if (!seenAlertIdsRef.current) seenAlertIdsRef.current = new Set();
+        if (seenAlertIdsRef.current.has(sr.id)) return;
+        seenAlertIdsRef.current.add(sr.id);
+      }
+      const reqType = String(sr.request_type || 'CUSTOM');
+      const tableLabel = sr.table_number ? `Table ${sr.table_number}` : 'Floor Table';
+      const title =
+        reqType === 'ORDER_READY'
+          ? `Order Ready · ${tableLabel}`
+          : reqType === 'BILL'
+          ? `Bill Requested · ${tableLabel}`
+          : `${reqType.replace(/_/g, ' ')} · ${tableLabel}`;
+      const body =
+        typeof sr.note === 'string' && sr.note.trim()
+          ? sr.note.trim()
+          : `${tableLabel} needs your attention`;
+      triggerHaptic('warning');
+      pushDynamicBanner(title, body, reqType === 'ORDER_READY' ? 'ready' : 'urgent', 'alerts');
+      void showLocalWaiterNotification(title, body, { tab: 'alerts' });
+    },
+    [isOnDuty, pushDynamicBanner]
+  );
+
   const syncPendingAlerts = useCallback(async () => {
     if (!session) return;
     try {
       const items = await listServiceRequests('ACTIVE');
       setActiveAlertCount(items.length);
       setPendingAlertCount(items.filter((a) => a.status === 'PENDING').length);
+      if (seenAlertIdsRef.current === null) {
+        seenAlertIdsRef.current = new Set(items.map((a) => a.id));
+      } else {
+        for (const item of items) {
+          if (item.status === 'PENDING' && !seenAlertIdsRef.current.has(item.id)) {
+            notifyServiceRequest(item);
+          }
+        }
+      }
     } catch {
       // Ignore transient poll errors
     }
-  }, [session]);
+  }, [session, notifyServiceRequest]);
 
   useEffect(() => {
     void getSavedSession().then((saved) => {
@@ -121,26 +163,17 @@ function WaiterAppShell() {
     const unsub = subscribeToEvents((evt) => {
       const eventName = String(evt.event || '');
       if (eventName === 'SERVICE_REQUEST_CREATED') {
-        void syncPendingAlerts();
-        if (!isOnDuty) return;
         const sr = (evt.service_request || {}) as Record<string, unknown>;
         const assigned = sr.assigned_waiter_id ? String(sr.assigned_waiter_id) : null;
-        if (assigned && assigned !== session.user.id) return;
-        const reqType = String(sr.request_type || 'CUSTOM');
-        const tableLabel = sr.table_number ? `Table ${sr.table_number}` : 'Floor Table';
-        const title =
-          reqType === 'ORDER_READY'
-            ? `Order Ready · ${tableLabel}`
-            : reqType === 'BILL'
-            ? `Bill Requested · ${tableLabel}`
-            : `${reqType.replace(/_/g, ' ')} · ${tableLabel}`;
-        const body =
-          typeof sr.note === 'string' && sr.note.trim()
-            ? sr.note.trim()
-            : `${tableLabel} needs your attention`;
-        triggerHaptic('warning');
-        pushDynamicBanner(title, body, reqType === 'ORDER_READY' ? 'ready' : 'urgent', 'alerts');
-        void showLocalWaiterNotification(title, body, { tab: 'alerts' });
+        if (!assigned || assigned === session.user.id) {
+          notifyServiceRequest({
+            id: sr.id ? String(sr.id) : undefined,
+            request_type: sr.request_type ? String(sr.request_type) : undefined,
+            table_number: sr.table_number ? String(sr.table_number) : null,
+            note: typeof sr.note === 'string' ? sr.note : null,
+          });
+        }
+        void syncPendingAlerts();
       } else if (eventName === 'SERVICE_REQUEST_UPDATED') {
         void syncPendingAlerts();
       } else if (eventName === 'ORDER_STATUS_CHANGED') {
@@ -159,11 +192,12 @@ function WaiterAppShell() {
         if (!isOnDuty) return;
         const ord = (evt.order || evt) as Record<string, unknown>;
         const assigned = ord.assigned_waiter_id ? String(ord.assigned_waiter_id) : null;
-        if (assigned && assigned === session.user.id) {
+        const isTableOrder = Boolean(ord.table_id) || String(ord.order_type || '').toUpperCase() === 'DINE_IN';
+        if (assigned === session.user.id || (!assigned && isTableOrder)) {
           const ordNum = String(ord.order_number || '').slice(0, 10);
-          const tableLabel = ord.table_number ? `Table ${ord.table_number}` : 'New Order';
-          const title = `New Order · ${tableLabel}`;
-          const body = `Order #${ordNum} arrived`;
+          const tableLabel = ord.table_number ? `Table ${ord.table_number}` : 'New Table Order';
+          const title = assigned === session.user.id ? `New Order · ${tableLabel}` : `Unclaimed Order · ${tableLabel}`;
+          const body = assigned === session.user.id ? `Order #${ordNum} arrived` : `Order #${ordNum} ready to claim`;
           triggerHaptic('tap');
           pushDynamicBanner(title, body, 'info', 'tables');
           void showLocalWaiterNotification(title, body, { tab: 'tables' });
@@ -181,16 +215,19 @@ function WaiterAppShell() {
         }
       }
     });
+    const poll = setInterval(() => void syncPendingAlerts(), 6000);
     const appSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') void syncPendingAlerts();
     });
     return () => {
       unsub();
+      clearInterval(poll);
       appSub.remove();
     };
-  }, [session, isOnDuty, syncPendingAlerts, pushDynamicBanner]);
+  }, [session, isOnDuty, syncPendingAlerts, notifyServiceRequest, pushDynamicBanner]);
 
   async function handleLogout() {
+    seenAlertIdsRef.current = null;
     stopAttentionVibration();
     await deletePushToken().catch(() => undefined);
     await clearSession();

@@ -410,7 +410,7 @@ export interface SseEvent {
 
 /**
  * Connects to GET /events SSE stream using XMLHttpRequest (supports Bearer header on RN).
- * Calls onEvent for each parsed JSON frame; caller pairs this with a fallback poll.
+ * Buffers partial lines, auto-reconnects on drop, and calls onEvent for each parsed JSON frame.
  */
 export function subscribeToEvents(
   onEvent: (evt: SseEvent) => void,
@@ -418,22 +418,30 @@ export function subscribeToEvents(
 ): () => void {
   let closed = false;
   let xhr: XMLHttpRequest | null = null;
-  let processedLength = 0;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
-  void (async () => {
+  const connect = async () => {
+    if (closed) return;
     const baseUrl = await getApiBaseUrl();
     if (closed || !cachedToken) return;
 
-    xhr = new XMLHttpRequest();
-    xhr.open('GET', `${baseUrl}/events`, true);
-    xhr.setRequestHeader('Authorization', `Bearer ${cachedToken}`);
-    xhr.setRequestHeader('Accept', 'text/event-stream');
+    let processedLength = 0;
+    let lineBuffer = '';
+    const req = new XMLHttpRequest();
+    xhr = req;
+    req.open('GET', `${baseUrl}/events`, true);
+    req.setRequestHeader('Authorization', `Bearer ${cachedToken}`);
+    req.setRequestHeader('Accept', 'text/event-stream');
 
-    xhr.onprogress = () => {
-      if (closed || !xhr) return;
-      const chunk = xhr.responseText.slice(processedLength);
-      processedLength = xhr.responseText.length;
-      for (const line of chunk.split('\n')) {
+    req.onprogress = () => {
+      if (closed || xhr !== req) return;
+      const chunk = req.responseText.slice(processedLength);
+      processedLength = req.responseText.length;
+      if (!chunk) return;
+      lineBuffer += chunk;
+      const lines = lineBuffer.split(/\r?\n/);
+      lineBuffer = lines.pop() || '';
+      for (const line of lines) {
         const trimmed = line.trim();
         if (!trimmed.startsWith('data:')) continue;
         const payload = trimmed.slice(5).trim();
@@ -447,17 +455,30 @@ export function subscribeToEvents(
       }
     };
 
-    xhr.onerror = () => {
-      if (!closed) onDisconnect?.();
+    const scheduleReconnect = () => {
+      if (closed || xhr !== req) return;
+      onDisconnect?.();
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        void connect();
+      }, 2500);
     };
-    xhr.onloadend = () => {
-      if (!closed) onDisconnect?.();
-    };
-    xhr.send();
-  })();
+
+    req.onerror = scheduleReconnect;
+    req.onloadend = scheduleReconnect;
+    req.send();
+  };
+
+  void connect();
 
   return () => {
     closed = true;
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
     xhr?.abort();
+    xhr = null;
   };
 }
