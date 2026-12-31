@@ -20,7 +20,7 @@ import { OrderScreen } from './src/screens/OrderScreen';
 import { TablesScreen } from './src/screens/TablesScreen';
 import { ThemeColors, ThemeProvider, useTheme } from './src/theme';
 
-type TabKey = 'alerts' | 'tables' | 'order' | 'account';
+type TabKey = 'alerts' | 'tables' | 'order';
 
 export default function App() {
   return (
@@ -31,11 +31,12 @@ export default function App() {
 }
 
 function WaiterAppShell() {
-  const { isDark, colors, shared, toggleTheme } = useTheme();
+  const { isDark, colors, shared } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [booting, setBooting] = useState(true);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>('alerts');
+  const [showAccount, setShowAccount] = useState(false);
   const [activeAlertCount, setActiveAlertCount] = useState(0);
   const [selectedOrderTableId, setSelectedOrderTableId] = useState<string | null>(null);
   const [dutyBusy, setDutyBusy] = useState(false);
@@ -54,6 +55,7 @@ function WaiterAppShell() {
     await deletePushToken().catch(() => undefined);
     await clearSession();
     setSession(null);
+    setShowAccount(false);
     setActiveTab('alerts');
   }
 
@@ -83,6 +85,7 @@ function WaiterAppShell() {
 
   function handleOrderForTable(table: RestaurantTable) {
     setSelectedOrderTableId(table.id);
+    setShowAccount(false);
     setActiveTab('order');
   }
 
@@ -100,8 +103,12 @@ function WaiterAppShell() {
           <View style={styles.shell}>
             <View style={styles.topBar}>
               <View>
-                <Text style={styles.staffName}>{session.user.name}</Text>
-                <Text style={styles.staffRole}>{session.user.role}</Text>
+                <Text style={styles.staffName}>
+                  {showAccount ? 'Staff Account' : session.user.name}
+                </Text>
+                <Text style={styles.staffRole}>
+                  {showAccount ? session.user.name : session.user.role}
+                </Text>
               </View>
               <View style={styles.topActions}>
                 <Pressable
@@ -138,49 +145,63 @@ function WaiterAppShell() {
                   </Text>
                 </Pressable>
                 <Pressable
-                  onPress={toggleTheme}
-                  accessibilityLabel={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-                  style={({ pressed }) => [styles.iconBtn, pressed && shared.pressed]}
+                  onPress={() => setShowAccount((v) => !v)}
+                  accessibilityLabel={showAccount ? 'Close account' : 'Open account'}
+                  style={({ pressed }) => [
+                    styles.iconBtn,
+                    showAccount && {
+                      backgroundColor: colors.primary,
+                      borderColor: colors.primary,
+                    },
+                    pressed && shared.pressed,
+                  ]}
                 >
                   <Ionicons
-                    name={isDark ? 'sunny-outline' : 'moon-outline'}
-                    size={18}
-                    color={colors.ink}
+                    name={showAccount ? 'close' : 'person-circle-outline'}
+                    size={21}
+                    color={showAccount ? '#FFFFFF' : colors.ink}
                   />
                 </Pressable>
               </View>
             </View>
 
             <View style={styles.body}>
-              {activeTab === 'alerts' ? (
-                <AlertsScreen onActiveCountChange={setActiveAlertCount} />
-              ) : activeTab === 'tables' ? (
-                <TablesScreen user={session.user} onOrderForTable={handleOrderForTable} />
-              ) : activeTab === 'order' ? (
-                <OrderScreen user={session.user} preselectedTableId={selectedOrderTableId} />
-              ) : (
+              {showAccount ? (
                 <AccountScreen
                   user={session.user}
                   onUserChange={(patch) => void handleUserPatch(patch)}
                   onSignOut={handleLogout}
                 />
+              ) : activeTab === 'alerts' ? (
+                <AlertsScreen onActiveCountChange={setActiveAlertCount} />
+              ) : activeTab === 'tables' ? (
+                <TablesScreen user={session.user} onOrderForTable={handleOrderForTable} />
+              ) : (
+                <OrderScreen user={session.user} preselectedTableId={selectedOrderTableId} />
               )}
             </View>
 
             <View style={styles.tabBar}>
               <Pressable
-                onPress={() => setActiveTab('alerts')}
+                onPress={() => {
+                  setShowAccount(false);
+                  setActiveTab('alerts');
+                }}
                 style={({ pressed }) => [
                   styles.tabItem,
-                  activeTab === 'alerts' && styles.tabItemActive,
+                  !showAccount && activeTab === 'alerts' && styles.tabItemActive,
                   pressed && shared.pressed,
                 ]}
               >
                 <View style={styles.tabIconWrap}>
                   <Ionicons
-                    name={activeTab === 'alerts' ? 'notifications' : 'notifications-outline'}
+                    name={
+                      !showAccount && activeTab === 'alerts'
+                        ? 'notifications'
+                        : 'notifications-outline'
+                    }
                     size={19}
-                    color={activeTab === 'alerts' ? '#FFFFFF' : colors.muted}
+                    color={!showAccount && activeTab === 'alerts' ? '#FFFFFF' : colors.muted}
                   />
                   {activeAlertCount > 0 ? (
                     <View style={styles.badge}>
@@ -193,7 +214,7 @@ function WaiterAppShell() {
                 <Text
                   style={[
                     styles.tabText,
-                    activeTab === 'alerts' && styles.tabTextActive,
+                    !showAccount && activeTab === 'alerts' && styles.tabTextActive,
                   ]}
                 >
                   Alerts
@@ -201,22 +222,25 @@ function WaiterAppShell() {
               </Pressable>
 
               <Pressable
-                onPress={() => setActiveTab('tables')}
+                onPress={() => {
+                  setShowAccount(false);
+                  setActiveTab('tables');
+                }}
                 style={({ pressed }) => [
                   styles.tabItem,
-                  activeTab === 'tables' && styles.tabItemActive,
+                  !showAccount && activeTab === 'tables' && styles.tabItemActive,
                   pressed && shared.pressed,
                 ]}
               >
                 <Ionicons
-                  name={activeTab === 'tables' ? 'grid' : 'grid-outline'}
+                  name={!showAccount && activeTab === 'tables' ? 'grid' : 'grid-outline'}
                   size={19}
-                  color={activeTab === 'tables' ? '#FFFFFF' : colors.muted}
+                  color={!showAccount && activeTab === 'tables' ? '#FFFFFF' : colors.muted}
                 />
                 <Text
                   style={[
                     styles.tabText,
-                    activeTab === 'tables' && styles.tabTextActive,
+                    !showAccount && activeTab === 'tables' && styles.tabTextActive,
                   ]}
                 >
                   My Tables
@@ -224,48 +248,32 @@ function WaiterAppShell() {
               </Pressable>
 
               <Pressable
-                onPress={() => setActiveTab('order')}
+                onPress={() => {
+                  setShowAccount(false);
+                  setActiveTab('order');
+                }}
                 style={({ pressed }) => [
                   styles.tabItem,
-                  activeTab === 'order' && styles.tabItemActive,
+                  !showAccount && activeTab === 'order' && styles.tabItemActive,
                   pressed && shared.pressed,
                 ]}
               >
                 <Ionicons
-                  name={activeTab === 'order' ? 'restaurant' : 'restaurant-outline'}
+                  name={
+                    !showAccount && activeTab === 'order'
+                      ? 'restaurant'
+                      : 'restaurant-outline'
+                  }
                   size={19}
-                  color={activeTab === 'order' ? '#FFFFFF' : colors.muted}
+                  color={!showAccount && activeTab === 'order' ? '#FFFFFF' : colors.muted}
                 />
                 <Text
                   style={[
                     styles.tabText,
-                    activeTab === 'order' && styles.tabTextActive,
+                    !showAccount && activeTab === 'order' && styles.tabTextActive,
                   ]}
                 >
                   Order
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => setActiveTab('account')}
-                style={({ pressed }) => [
-                  styles.tabItem,
-                  activeTab === 'account' && styles.tabItemActive,
-                  pressed && shared.pressed,
-                ]}
-              >
-                <Ionicons
-                  name={activeTab === 'account' ? 'person' : 'person-outline'}
-                  size={19}
-                  color={activeTab === 'account' ? '#FFFFFF' : colors.muted}
-                />
-                <Text
-                  style={[
-                    styles.tabText,
-                    activeTab === 'account' && styles.tabTextActive,
-                  ]}
-                >
-                  Account
                 </Text>
               </Pressable>
             </View>
