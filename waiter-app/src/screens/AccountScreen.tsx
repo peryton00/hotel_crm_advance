@@ -202,6 +202,12 @@ export function AccountScreen({ user, onUserChange, onSignOut }: AccountScreenPr
 
   async function handleToggleDuty() {
     if (dutyBusy) return;
+    if (isOnDuty && (activeCount > 0 || claimedTableIds.length > 0)) {
+      const msg = `Release or complete your ${Math.max(activeCount, claimedTableIds.length)} claimed table(s) before going off duty.`;
+      setFeedback({ type: 'err', text: msg });
+      Alert.alert('Cannot Go Off Duty', msg);
+      return;
+    }
     setDutyBusy(true);
     setFeedback(null);
     try {
@@ -211,7 +217,11 @@ export function AccountScreen({ user, onUserChange, onSignOut }: AccountScreenPr
         prev ? { ...prev, profile: { ...prev.profile, is_on_duty: res.is_on_duty } } : prev
       );
     } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Failed to update duty' });
+      const msg = err instanceof Error ? err.message : 'Failed to update duty';
+      setFeedback({ type: 'err', text: msg });
+      if (isOnDuty) {
+        Alert.alert('Cannot Go Off Duty', msg);
+      }
     } finally {
       setDutyBusy(false);
     }

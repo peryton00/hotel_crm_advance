@@ -569,6 +569,22 @@ import { WhatsAppBridgeService } from '../../core/services/whatsapp-bridge.servi
                   }
                 }
               </div>
+              @if (unclaimedOrders().length > 0) {
+                <a
+                  routerLink="/admin/orders"
+                  class="aw-unclaimed-alert"
+                  [title]="unclaimedOrdersTooltip()"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span class="aw-alert-dot" aria-hidden="true"></span>
+                  <i class="ph ph-warning-circle"></i>
+                  <span>
+                    {{ unclaimedOrders().length }} Unpicked
+                    {{ unclaimedOrders().length === 1 ? 'Order' : 'Orders' }}
+                  </span>
+                </a>
+              }
             </div>
           }
         }
@@ -2518,6 +2534,49 @@ import { WhatsAppBridgeService } from '../../core/services/whatsapp-bridge.servi
           border-color: transparent;
         }
       }
+
+      .aw-unclaimed-alert {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(245, 158, 11, 0.14);
+        border: 1px solid rgba(245, 158, 11, 0.4);
+        color: #b45309;
+        font-size: 0.74rem;
+        font-weight: 700;
+        text-decoration: none;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition:
+          background-color 0.15s ease,
+          border-color 0.15s ease;
+
+        &:hover {
+          background: rgba(245, 158, 11, 0.22);
+          border-color: rgba(245, 158, 11, 0.65);
+        }
+
+        i {
+          font-size: 0.9rem;
+        }
+      }
+
+      .aw-alert-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #f59e0b;
+        animation: wa-pulse-amber 1.8s infinite;
+      }
+
+      :host-context(.dark) .aw-unclaimed-alert {
+        background: rgba(245, 158, 11, 0.18);
+        border-color: rgba(251, 191, 36, 0.45);
+        color: #fcd34d;
+      }
     `,
   ],
 })
@@ -2540,6 +2599,27 @@ export class AdminLayoutComponent {
 
     this.router.events.subscribe(() => {
       this.currentUrl.set(this.router.url);
+    });
+
+    // Alert admin whenever active dine-in orders become unassigned / unpicked by any waiter
+    let prevUnclaimedIds: Set<string> | null = null;
+    effect(() => {
+      const current = this.unclaimedOrders();
+      const nextIds = new Set(current.map((o) => o.id));
+      if (prevUnclaimedIds !== null) {
+        const newlyUnclaimed = current.filter((o) => !prevUnclaimedIds!.has(o.id));
+        if (newlyUnclaimed.length > 0 && this.showActiveWaitersBar()) {
+          const tables = newlyUnclaimed
+            .map((o) => (o.tableNumber ? `T${o.tableNumber}` : o.orderNumber))
+            .slice(0, 3)
+            .join(', ');
+          this.toastService.warning(
+            `${current.length} active order(s) not picked up by any waiter (${tables})`,
+            'Waiter Pickup Needed',
+          );
+        }
+      }
+      prevUnclaimedIds = nextIds;
     });
 
     // Listen globally across the CRM for incoming live orders
@@ -2711,6 +2791,26 @@ export class AdminLayoutComponent {
           tableLabels,
         };
       });
+  });
+
+  unclaimedOrders = computed(() => {
+    const tableWaiterMap = new Map(this.mock.tables().map((t) => [t.id, t.assignedWaiterId]));
+    return this.mock.orders().filter((o) => {
+      if (o.status === 'COMPLETED' || o.status === 'CANCELLED') return false;
+      if (o.paymentStatus === 'PAID' || o.paymentStatus === 'REFUNDED') return false;
+      const isTableOrder = o.orderType === 'DINE_IN' || Boolean(o.tableId);
+      if (!isTableOrder) return false;
+      const tableWaiter = o.tableId ? tableWaiterMap.get(o.tableId) : undefined;
+      return !o.assignedWaiterId && !o.serverStaffId && !tableWaiter;
+    });
+  });
+
+  unclaimedOrdersTooltip = computed(() => {
+    const list = this.unclaimedOrders();
+    if (list.length === 0) return '';
+    return list
+      .map((o) => `${o.tableNumber ? `Table ${o.tableNumber}` : o.orderNumber} (${o.status})`)
+      .join(', ');
   });
 
   restaurant = this.mock.restaurant;

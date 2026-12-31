@@ -804,6 +804,27 @@ pub async fn set_duty_status(
     let staff_id = resolve_pg_staff_id(&pool, tenant.restaurant_id, tenant.user.user_id)
         .await?
         .unwrap_or(tenant.user.user_id);
+    if !req.is_on_duty {
+        let claimed_tables: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM tables WHERE restaurant_id = $1 AND assigned_waiter_id = $2",
+        )
+        .bind(tenant.restaurant_id)
+        .bind(staff_id)
+        .fetch_one(&pool)
+        .await?;
+        let active_orders: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM orders WHERE restaurant_id = $1 AND assigned_waiter_id = $2 AND UPPER(status::text) NOT IN ('COMPLETED','CANCELLED') AND UPPER(COALESCE(payment_status::text,'UNPAID')) NOT IN ('PAID','REFUNDED')",
+        )
+        .bind(tenant.restaurant_id)
+        .bind(staff_id)
+        .fetch_one(&pool)
+        .await?;
+        if claimed_tables > 0 || active_orders > 0 {
+            return Err(AppError::Conflict(format!(
+                "Release or complete your {claimed_tables} claimed table(s) and {active_orders} active order(s) before going off duty"
+            )));
+        }
+    }
     sqlx::query(
         "UPDATE staff_members SET is_on_duty = $3, updated_at = NOW() WHERE restaurant_id = $1 AND id = $2",
     )

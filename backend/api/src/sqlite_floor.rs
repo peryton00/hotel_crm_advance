@@ -682,6 +682,27 @@ async fn set_duty_status(
     Json(req): Json<SetDutyStatusRequest>,
 ) -> Response {
     let (staff_id, _, _, rid) = identity(&s, &h).await?;
+    if !req.is_on_duty {
+        let claimed_tables: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM tables WHERE restaurant_id=?1 AND assigned_waiter_id=?2",
+        )
+        .bind(&rid)
+        .bind(&staff_id)
+        .fetch_one(&s.pool)
+        .await?;
+        let active_orders: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM orders WHERE restaurant_id=?1 AND assigned_waiter_id=?2 AND UPPER(status) NOT IN ('COMPLETED','CANCELLED') AND UPPER(COALESCE(payment_status,'UNPAID')) NOT IN ('PAID','REFUNDED')",
+        )
+        .bind(&rid)
+        .bind(&staff_id)
+        .fetch_one(&s.pool)
+        .await?;
+        if claimed_tables > 0 || active_orders > 0 {
+            return Err(AppError::Conflict(format!(
+                "Release or complete your {claimed_tables} claimed table(s) and {active_orders} active order(s) before going off duty"
+            )));
+        }
+    }
     let is_on = i64::from(req.is_on_duty);
     sqlx::query("UPDATE users SET is_on_duty=?1 WHERE id=?2 AND restaurant_id=?3 AND is_active=1")
         .bind(is_on)

@@ -4433,6 +4433,59 @@ mod sale_tests {
     }
 
     #[tokio::test]
+    async fn off_duty_blocked_while_carrying_table_or_order() {
+        let (app, _admin_token, waiter_token, _waiter_id, t1_id, _) = setup_waiter_env().await;
+        // Seat table via waiter order (auto-assigns waiter + claims table)
+        let (st, o1) = call(
+            &app,
+            "POST",
+            "orders",
+            json!({
+                "order_type": "dine_in",
+                "table_id": t1_id,
+                "items": [{"menu_item_id": "33333333-0000-0000-0000-000000000001", "quantity": 1}]
+            }),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{o1}");
+
+        // Trying to go off-duty while carrying the table/order must return 409 Conflict
+        let (st, off_err) = call(
+            &app,
+            "POST",
+            "staff/duty-status",
+            json!({"is_on_duty": false}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 409, "{off_err}");
+
+        // Release the table -> clears table & active order assignment
+        let (st, rel) = call(
+            &app,
+            "POST",
+            &format!("tables/{t1_id}/release"),
+            json!({}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{rel}");
+
+        // Now going off-duty succeeds
+        let (st, off_ok) = call(
+            &app,
+            "POST",
+            "staff/duty-status",
+            json!({"is_on_duty": false}),
+            &waiter_token,
+        )
+        .await;
+        assert_eq!(st, 200, "{off_ok}");
+        assert_eq!(off_ok["data"]["is_on_duty"], false);
+    }
+
+    #[tokio::test]
     async fn active_order_only_claim_and_strict_lock() {
         let (app, admin_token, waiter_token, waiter_id, t1_id, _) = setup_waiter_env().await;
 
