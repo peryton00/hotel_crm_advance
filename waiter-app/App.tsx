@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   AppState,
+  Easing,
   Pressable,
   StyleSheet,
   Text,
@@ -22,6 +24,7 @@ import {
   subscribeToEvents,
   updateSessionUser,
 } from './src/api';
+import { DynauraToast, DynauraToastData } from './src/components/DynauraToast';
 import {
   configureAndRegisterPush,
   showLocalWaiterNotification,
@@ -57,28 +60,75 @@ function WaiterAppShell() {
   const [pendingAlertCount, setPendingAlertCount] = useState(0);
   const [selectedOrderTableId, setSelectedOrderTableId] = useState<string | null>(null);
   const [dutyBusy, setDutyBusy] = useState(false);
-  const [liveBanner, setLiveBanner] = useState<{
-    id: number;
-    title: string;
-    body: string;
-    tone: 'ready' | 'urgent' | 'info';
-    targetTab: TabKey;
-  } | null>(null);
-  const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [liveBanner, setLiveBanner] = useState<
+    (DynauraToastData & { targetTab: TabKey }) | null
+  >(null);
   const seenAlertIdsRef = useRef<Set<string> | null>(null);
+  const screenFade = useRef(new Animated.Value(1)).current;
+  const screenSlide = useRef(new Animated.Value(0)).current;
+  const badgeScale = useRef(new Animated.Value(1)).current;
 
   const isOnDuty = session?.user.is_on_duty ?? true;
 
   const pushDynamicBanner = useCallback(
     (title: string, body: string, tone: 'ready' | 'urgent' | 'info', targetTab: TabKey) => {
-      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
-      setLiveBanner({ id: Date.now(), title, body, tone, targetTab });
-      bannerTimerRef.current = setTimeout(() => {
-        setLiveBanner(null);
-      }, 5000);
+      const type =
+        tone === 'ready' ? 'success' : tone === 'urgent' ? 'warning' : 'info';
+      setLiveBanner({
+        id: Date.now(),
+        title,
+        body,
+        type,
+        actionLabel: 'View',
+        targetTab,
+      });
     },
     []
   );
+
+  useEffect(() => {
+    screenFade.setValue(0.86);
+    screenSlide.setValue(6);
+    Animated.parallel([
+      Animated.timing(screenFade, {
+        toValue: 1,
+        duration: 160,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(screenSlide, {
+        toValue: 0,
+        duration: 170,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [activeTab, showAccount, screenFade, screenSlide]);
+
+  useEffect(() => {
+    if (activeAlertCount <= 0) {
+      badgeScale.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(badgeScale, {
+          toValue: 1.15,
+          duration: 650,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(badgeScale, {
+          toValue: 1,
+          duration: 650,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [activeAlertCount, badgeScale]);
 
   const notifyServiceRequest = useCallback(
     (sr: {
@@ -142,7 +192,6 @@ function WaiterAppShell() {
     });
     return () => {
       stopAttentionVibration();
-      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
     };
   }, []);
 
@@ -365,55 +414,29 @@ function WaiterAppShell() {
               </View>
             </View>
 
-            {liveBanner ? (
-              <Pressable
-                onPress={() => {
-                  triggerHaptic('tap');
-                  setShowAccount(false);
-                  setActiveTab(liveBanner.targetTab);
-                  setLiveBanner(null);
-                }}
-                style={({ pressed }) => [
-                  styles.liveBanner,
-                  liveBanner.tone === 'ready' && styles.liveBannerReady,
-                  liveBanner.tone === 'urgent' && styles.liveBannerUrgent,
-                  pressed && shared.pressed,
-                ]}
-              >
-                <View style={styles.liveBannerIcon}>
-                  <Ionicons
-                    name={
-                      liveBanner.tone === 'ready'
-                        ? 'checkmark-done-circle'
-                        : liveBanner.tone === 'urgent'
-                        ? 'notifications'
-                        : 'sparkles'
-                    }
-                    size={18}
-                    color="#FFFFFF"
-                  />
-                </View>
-                <View style={styles.liveBannerTextWrap}>
-                  <Text style={styles.liveBannerTitle} numberOfLines={1}>
-                    {liveBanner.title}
-                  </Text>
-                  <Text style={styles.liveBannerBody} numberOfLines={1}>
-                    {liveBanner.body}
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    setLiveBanner(null);
-                  }}
-                  hitSlop={8}
-                >
-                  <Ionicons name="close" size={16} color="rgba(255,255,255,0.8)" />
-                </Pressable>
-              </Pressable>
-            ) : null}
+            <DynauraToast
+              toast={liveBanner}
+              topOffset={10}
+              durationMs={4000}
+              onAction={() => {
+                if (!liveBanner) return;
+                triggerHaptic('tap');
+                setShowAccount(false);
+                setActiveTab(liveBanner.targetTab);
+                setLiveBanner(null);
+              }}
+              onDismiss={() => setLiveBanner(null)}
+            />
 
-            <View style={styles.body}>
+            <Animated.View
+              style={[
+                styles.body,
+                {
+                  opacity: screenFade,
+                  transform: [{ translateY: screenSlide }],
+                },
+              ]}
+            >
               {showAccount ? (
                 <AccountScreen
                   user={session.user}
@@ -430,7 +453,7 @@ function WaiterAppShell() {
               ) : (
                 <OrderScreen user={session.user} preselectedTableId={selectedOrderTableId} />
               )}
-            </View>
+            </Animated.View>
 
             <View style={styles.tabBar}>
               <Pressable
@@ -456,11 +479,11 @@ function WaiterAppShell() {
                     color={!showAccount && activeTab === 'alerts' ? '#FFFFFF' : colors.muted}
                   />
                   {activeAlertCount > 0 ? (
-                    <View style={styles.badge}>
+                    <Animated.View style={[styles.badge, { transform: [{ scale: badgeScale }] }]}>
                       <Text style={[styles.badgeText, shared.tabular]}>
                         {activeAlertCount}
                       </Text>
-                    </View>
+                    </Animated.View>
                   ) : null}
                 </View>
                 <Text

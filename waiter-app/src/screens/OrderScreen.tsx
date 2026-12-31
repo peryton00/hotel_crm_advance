@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   Pressable,
   ScrollView,
@@ -474,33 +475,93 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
       />
 
       {cartSummary.count > 0 ? (
-        <View style={styles.cartBar}>
-          <TextInput
-            style={[shared.input, styles.noteInput]}
-            value={orderNote}
-            onChangeText={setOrderNote}
-            placeholder="Cooking note (e.g. less spicy, no onion)"
-            placeholderTextColor={colors.muted}
-          />
-          <Pressable
-            disabled={submitting}
-            onPress={() => void handleSubmit()}
-            style={({ pressed }) => [
-              shared.primaryBtn,
-              styles.submitBtn,
-              pressed && shared.pressed,
-              submitting && { opacity: 0.6 },
-            ]}
-          >
-            <Text style={shared.primaryBtnText}>
-              {submitting
-                ? 'Sending...'
-                : `Send Order (${cartSummary.count}) · ${formatPaise(cartSummary.totalPaise)}`}
-            </Text>
-          </Pressable>
-        </View>
+        <CartBarAnimated
+          orderNote={orderNote}
+          setOrderNote={setOrderNote}
+          submitting={submitting}
+          onSubmit={() => void handleSubmit()}
+          count={cartSummary.count}
+          totalPaise={cartSummary.totalPaise}
+          styles={styles}
+          shared={shared}
+          mutedColor={colors.muted}
+        />
       ) : null}
     </View>
+  );
+}
+
+function CartBarAnimated({
+  orderNote,
+  setOrderNote,
+  submitting,
+  onSubmit,
+  count,
+  totalPaise,
+  styles,
+  shared,
+  mutedColor,
+}: {
+  orderNote: string;
+  setOrderNote: (v: string) => void;
+  submitting: boolean;
+  onSubmit: () => void;
+  count: number;
+  totalPaise: number;
+  styles: ReturnType<typeof createStyles>;
+  shared: ReturnType<typeof useTheme>['shared'];
+  mutedColor: string;
+}) {
+  const slideY = useRef(new Animated.Value(24)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.spring(slideY, {
+        toValue: 0,
+        tension: 240,
+        friction: 22,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 160,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [slideY, opacity]);
+
+  return (
+    <Animated.View
+      style={[
+        styles.cartBar,
+        { opacity, transform: [{ translateY: slideY }] },
+      ]}
+    >
+      <TextInput
+        style={[shared.input, styles.noteInput]}
+        value={orderNote}
+        onChangeText={setOrderNote}
+        placeholder="Cooking note (e.g. less spicy, no onion)"
+        placeholderTextColor={mutedColor}
+      />
+      <Pressable
+        disabled={submitting}
+        onPress={onSubmit}
+        style={({ pressed }) => [
+          shared.primaryBtn,
+          styles.submitBtn,
+          pressed && shared.pressed,
+          submitting && { opacity: 0.6 },
+        ]}
+      >
+        <Text style={shared.primaryBtnText}>
+          {submitting
+            ? 'Sending...'
+            : `Send Order (${count}) · ${formatPaise(totalPaise)}`}
+        </Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 

@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   AppState,
+  Easing,
   FlatList,
   Pressable,
   RefreshControl,
@@ -53,6 +55,28 @@ export function AlertsScreen({ onActiveCountChange, onPendingCountChange }: Aler
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 0.35,
+          duration: 600,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 600,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulseAnim]);
 
   const fetchAlerts = useCallback(async () => {
     try {
@@ -188,6 +212,9 @@ export function AlertsScreen({ onActiveCountChange, onPendingCountChange }: Aler
             >
               <View style={styles.cardTop}>
                 <View style={styles.tableBadge}>
+                  {item.status === 'PENDING' ? (
+                    <Animated.View style={[styles.liveDot, { opacity: pulseAnim }]} />
+                  ) : null}
                   <Text style={styles.tableBadgeText}>
                     Table {item.table_number || '—'}
                   </Text>
@@ -301,10 +328,19 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: 'space-between',
     },
     tableBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
       backgroundColor: colors.primary,
       borderRadius: 8,
       paddingHorizontal: 10,
       paddingVertical: 5,
+    },
+    liveDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 3.5,
+      backgroundColor: '#FDE047',
     },
     tableBadgeText: {
       color: colors.primaryText,
