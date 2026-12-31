@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import {
   claimTable,
   listActiveOrders,
@@ -21,7 +22,7 @@ import {
   StaffUser,
   subscribeToEvents,
 } from '../api';
-import { colors, shared } from '../theme';
+import { ThemeColors, useTheme } from '../theme';
 import {
   formatOrderNumber,
   formatOrderStatusLabel,
@@ -35,6 +36,8 @@ interface TablesScreenProps {
 }
 
 export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
+  const { colors, shared } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [tables, setTables] = useState<RestaurantTable[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -207,6 +210,7 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
                         pressed && shared.pressed,
                       ]}
                     >
+                      <Ionicons name="add-circle-outline" size={16} color="#FFFFFF" />
                       <Text style={styles.orderBtnText}>Order</Text>
                     </Pressable>
                     <Pressable
@@ -218,6 +222,7 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
                         pressed && shared.pressed,
                       ]}
                     >
+                      <Ionicons name="swap-horizontal-outline" size={15} color={colors.ink} />
                       <Text style={styles.releaseBtnText}>Release</Text>
                     </Pressable>
                   </View>
@@ -355,6 +360,7 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
                 </Text>
               </View>
               <View style={styles.lockedBadge}>
+                <Ionicons name="lock-closed-outline" size={13} color={colors.muted} />
                 <Text style={styles.lockedBadgeText}>Locked</Text>
               </View>
             </View>
@@ -469,178 +475,186 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  content: { padding: 16, gap: 20 },
-  errorBox: {
-    backgroundColor: colors.urgentBg,
-    borderColor: colors.urgentBorder,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-  },
-  errorText: { color: colors.urgent, fontSize: 13, fontWeight: '600' },
-  section: { gap: 10 },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.muted,
-  },
-  emptyCard: { paddingVertical: 18 },
-  emptyText: { fontSize: 14, color: colors.muted, lineHeight: 20 },
-  myTableCard: { gap: 12 },
-  tableCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  orderBox: {
-    backgroundColor: colors.bg,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 12,
-    gap: 8,
-  },
-  orderBoxReady: {
-    backgroundColor: colors.successBg,
-    borderColor: '#BBF7D0',
-  },
-  orderTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  orderNum: { fontSize: 14, fontWeight: '800', color: colors.ink, flex: 1, flexShrink: 1 },
-  statusBadge: {
-    backgroundColor: colors.chipBg,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  statusBadgeReady: { backgroundColor: '#DCFCE7' },
-  statusBadgeStarted: { backgroundColor: colors.warnBg },
-  statusBadgeServed: { backgroundColor: colors.chipBg },
-  statusBadgeText: { fontSize: 12, fontWeight: '700', color: colors.ink },
-  orderItems: { gap: 2 },
-  orderItemText: { fontSize: 13, color: colors.ink },
-  orderBottom: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 2,
-  },
-  orderTotal: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  servedBtn: {
-    minHeight: 38,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: colors.success,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  servedBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
-  lockedCard: { opacity: 0.72 },
-  lockedBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: colors.chipBg,
-  },
-  lockedBadgeText: { fontSize: 12, fontWeight: '700', color: colors.muted },
-  tableInfo: { flex: 1, gap: 3 },
-  tableName: { fontSize: 17, fontWeight: '700', color: colors.ink },
-  tableMeta: { fontSize: 13, color: colors.muted },
-  rowActions: { flexDirection: 'row', gap: 8 },
-  smallBtn: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  claimBtn: { backgroundColor: colors.primary },
-  claimBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
-  orderBtn: { backgroundColor: colors.accent },
-  orderBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
-  releaseBtn: {
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  releaseBtnText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  miniCard: {
-    width: '31%',
-    padding: 12,
-    alignItems: 'center',
-    gap: 2,
-  },
-  miniName: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  miniStatus: { fontSize: 11, fontWeight: '600', color: colors.muted },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    gap: 12,
-    maxHeight: '80%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  modalTitleWrap: { flex: 1, flexShrink: 1 },
-  modalEyebrow: { fontSize: 12, fontWeight: '700', color: colors.accent },
-  modalTitle: { fontSize: 20, fontWeight: '700', color: colors.ink },
-  modalStatus: { fontSize: 13, fontWeight: '700', color: colors.primary },
-  modalNote: { fontSize: 13, color: colors.warn, fontWeight: '600' },
-  modalItemsScroll: { maxHeight: 240 },
-  modalItemRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  modalItemName: { fontSize: 15, color: colors.ink, flex: 1 },
-  modalItemPrice: { fontSize: 14, fontWeight: '600', color: colors.ink },
-  modalTotalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingTop: 4,
-  },
-  modalTotalLabel: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  modalTotalVal: { fontSize: 17, fontWeight: '700', color: colors.ink },
-  modalActions: { gap: 8, marginTop: 4 },
-  modalServedBtn: {
-    minHeight: 46,
-    borderRadius: 12,
-    backgroundColor: colors.success,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalServedText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  modalCloseBtn: {
-    minHeight: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalCloseText: { color: colors.ink, fontSize: 15, fontWeight: '600' },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.bg },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+    content: { padding: 16, gap: 20 },
+    errorBox: {
+      backgroundColor: colors.urgentBg,
+      borderColor: colors.urgentBorder,
+      borderWidth: 1,
+      borderRadius: 12,
+      padding: 12,
+    },
+    errorText: { color: colors.urgent, fontSize: 13, fontWeight: '600' },
+    section: { gap: 10 },
+    sectionTitle: {
+      fontSize: 13,
+      fontWeight: '700',
+      letterSpacing: 0.6,
+      textTransform: 'uppercase',
+      color: colors.muted,
+    },
+    emptyCard: { paddingVertical: 18 },
+    emptyText: { fontSize: 14, color: colors.muted, lineHeight: 20 },
+    myTableCard: { gap: 12 },
+    tableCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+    },
+    orderBox: {
+      backgroundColor: colors.bg,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 12,
+      gap: 8,
+    },
+    orderBoxReady: {
+      backgroundColor: colors.successBg,
+      borderColor: colors.success,
+    },
+    orderTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    orderNum: { fontSize: 14, fontWeight: '800', color: colors.ink, flex: 1, flexShrink: 1 },
+    statusBadge: {
+      backgroundColor: colors.chipBg,
+      borderRadius: 8,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+    },
+    statusBadgeReady: { backgroundColor: colors.successBg },
+    statusBadgeStarted: { backgroundColor: colors.warnBg },
+    statusBadgeServed: { backgroundColor: colors.chipBg },
+    statusBadgeText: { fontSize: 12, fontWeight: '700', color: colors.ink },
+    orderItems: { gap: 2 },
+    orderItemText: { fontSize: 13, color: colors.ink },
+    orderBottom: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 2,
+    },
+    orderTotal: { fontSize: 14, fontWeight: '700', color: colors.ink },
+    servedBtn: {
+      minHeight: 38,
+      paddingHorizontal: 14,
+      borderRadius: 10,
+      backgroundColor: colors.success,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    servedBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+    lockedCard: { opacity: 0.72 },
+    lockedBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 8,
+      backgroundColor: colors.chipBg,
+    },
+    lockedBadgeText: { fontSize: 12, fontWeight: '700', color: colors.muted },
+    tableInfo: { flex: 1, gap: 3 },
+    tableName: { fontSize: 17, fontWeight: '700', color: colors.ink },
+    tableMeta: { fontSize: 13, color: colors.muted },
+    rowActions: { flexDirection: 'row', gap: 8 },
+    smallBtn: {
+      minHeight: 44,
+      paddingHorizontal: 12,
+      borderRadius: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 5,
+    },
+    claimBtn: { backgroundColor: colors.primary },
+    claimBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+    orderBtn: { backgroundColor: colors.primary },
+    orderBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+    releaseBtn: {
+      backgroundColor: colors.bg,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    releaseBtnText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    miniCard: {
+      width: '31%',
+      padding: 12,
+      alignItems: 'center',
+      gap: 2,
+    },
+    miniName: { fontSize: 15, fontWeight: '700', color: colors.ink },
+    miniStatus: { fontSize: 11, fontWeight: '600', color: colors.muted },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(9, 10, 13, 0.62)',
+      justifyContent: 'flex-end',
+    },
+    modalCard: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      borderTopWidth: 1,
+      borderColor: colors.border,
+      padding: 20,
+      gap: 12,
+      maxHeight: '80%',
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    modalTitleWrap: { flex: 1, flexShrink: 1 },
+    modalEyebrow: { fontSize: 12, fontWeight: '700', color: colors.accent },
+    modalTitle: { fontSize: 20, fontWeight: '700', color: colors.ink },
+    modalStatus: { fontSize: 13, fontWeight: '700', color: colors.primary },
+    modalNote: { fontSize: 13, color: colors.warn, fontWeight: '600' },
+    modalItemsScroll: { maxHeight: 240 },
+    modalItemRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    modalItemName: { fontSize: 15, color: colors.ink, flex: 1 },
+    modalItemPrice: { fontSize: 14, fontWeight: '600', color: colors.ink },
+    modalTotalRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingTop: 4,
+    },
+    modalTotalLabel: { fontSize: 15, fontWeight: '700', color: colors.ink },
+    modalTotalVal: { fontSize: 17, fontWeight: '700', color: colors.ink },
+    modalActions: { gap: 8, marginTop: 4 },
+    modalServedBtn: {
+      minHeight: 46,
+      borderRadius: 12,
+      backgroundColor: colors.success,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalServedText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+    modalCloseBtn: {
+      minHeight: 44,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalCloseText: { color: colors.ink, fontSize: 15, fontWeight: '600' },
+  });

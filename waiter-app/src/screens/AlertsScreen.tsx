@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -9,6 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import {
   ackServiceRequest,
   doneServiceRequest,
@@ -16,7 +17,7 @@ import {
   ServiceRequest,
   subscribeToEvents,
 } from '../api';
-import { colors, shared } from '../theme';
+import { ThemeColors, useTheme } from '../theme';
 import { formatElapsed, getElapsedSeconds, isUrgentAlert } from '../utils';
 
 interface AlertsScreenProps {
@@ -32,7 +33,18 @@ const REQUEST_LABELS: Record<string, string> = {
   CUSTOM: 'Guest Request',
 };
 
+const REQUEST_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
+  ORDER_READY: 'checkmark-done-circle-outline',
+  CALL_WAITER: 'notifications-outline',
+  WATER: 'water-outline',
+  CUTLERY: 'restaurant-outline',
+  BILL: 'receipt-outline',
+  CUSTOM: 'chatbubble-ellipses-outline',
+};
+
 export function AlertsScreen({ onActiveCountChange }: AlertsScreenProps) {
+  const { colors, shared } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [alerts, setAlerts] = useState<ServiceRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -138,6 +150,7 @@ export function AlertsScreen({ onActiveCountChange }: AlertsScreenProps) {
         }
         ListEmptyComponent={
           <View style={[shared.card, styles.emptyCard]}>
+            <Ionicons name="checkmark-circle-outline" size={36} color={colors.success} />
             <Text style={styles.emptyTitle}>All caught up</Text>
             <Text style={styles.emptySub}>
               New guest requests and kitchen pickup alerts will appear here immediately.
@@ -173,6 +186,11 @@ export function AlertsScreen({ onActiveCountChange }: AlertsScreenProps) {
                       <Text style={styles.urgentPillText}>URGENT</Text>
                     </View>
                   ) : null}
+                  <Ionicons
+                    name="time-outline"
+                    size={15}
+                    color={urgent ? colors.urgent : colors.muted}
+                  />
                   <Text
                     style={[
                       styles.timerText,
@@ -185,9 +203,16 @@ export function AlertsScreen({ onActiveCountChange }: AlertsScreenProps) {
                 </View>
               </View>
 
-              <Text style={styles.reqTitle}>
-                {REQUEST_LABELS[item.request_type] || item.request_type}
-              </Text>
+              <View style={styles.reqTitleRow}>
+                <Ionicons
+                  name={REQUEST_ICONS[item.request_type] || 'notifications-outline'}
+                  size={20}
+                  color={isOrderReady ? colors.success : colors.primary}
+                />
+                <Text style={styles.reqTitle}>
+                  {REQUEST_LABELS[item.request_type] || item.request_type}
+                </Text>
+              </View>
               {item.note ? <Text style={styles.noteText}>{item.note}</Text> : null}
 
               <View style={styles.actions}>
@@ -201,10 +226,12 @@ export function AlertsScreen({ onActiveCountChange }: AlertsScreenProps) {
                       pressed && shared.pressed,
                     ]}
                   >
+                    <Ionicons name="walk-outline" size={17} color="#121212" />
                     <Text style={styles.ackBtnText}>On My Way</Text>
                   </Pressable>
                 ) : (
                   <View style={styles.ackedTag}>
+                    <Ionicons name="walk-outline" size={16} color={colors.warn} />
                     <Text style={styles.ackedTagText}>On the way</Text>
                   </View>
                 )}
@@ -218,6 +245,7 @@ export function AlertsScreen({ onActiveCountChange }: AlertsScreenProps) {
                     pressed && shared.pressed,
                   ]}
                 >
+                  <Ionicons name="checkmark-outline" size={18} color="#FFFFFF" />
                   <Text style={styles.doneBtnText}>Done</Text>
                 </Pressable>
               </View>
@@ -229,78 +257,84 @@ export function AlertsScreen({ onActiveCountChange }: AlertsScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  list: { padding: 16, gap: 12, flexGrow: 1 },
-  errorBanner: {
-    backgroundColor: colors.urgentBg,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.urgentBorder,
-  },
-  errorText: { color: colors.urgent, fontSize: 13, fontWeight: '600' },
-  emptyCard: { alignItems: 'center', paddingVertical: 32, gap: 6 },
-  emptyTitle: { fontSize: 17, fontWeight: '700', color: colors.ink },
-  emptySub: { fontSize: 14, color: colors.muted, textAlign: 'center', lineHeight: 20 },
-  alertCard: { gap: 10 },
-  alertCardUrgent: {
-    borderColor: colors.urgent,
-    backgroundColor: colors.urgentBg,
-  },
-  alertCardReady: {
-    borderColor: colors.success,
-    backgroundColor: colors.successBg,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  tableBadge: {
-    backgroundColor: colors.primary,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  tableBadgeText: {
-    color: colors.primaryText,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  timerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  urgentPill: {
-    backgroundColor: colors.urgent,
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  urgentPillText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  timerText: { fontSize: 15, fontWeight: '700', color: colors.muted },
-  reqTitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  noteText: { fontSize: 14, color: colors.ink, lineHeight: 20 },
-  actions: { flexDirection: 'row', gap: 10, marginTop: 4 },
-  actionBtn: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ackBtn: { backgroundColor: colors.accent },
-  ackBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
-  ackedTag: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: 12,
-    backgroundColor: colors.warnBg,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ackedTagText: { color: colors.warn, fontSize: 14, fontWeight: '600' },
-  doneBtn: { backgroundColor: colors.primary },
-  doneBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.bg },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+    list: { padding: 16, gap: 12, flexGrow: 1 },
+    errorBanner: {
+      backgroundColor: colors.urgentBg,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.urgentBorder,
+    },
+    errorText: { color: colors.urgent, fontSize: 13, fontWeight: '600' },
+    emptyCard: { alignItems: 'center', paddingVertical: 32, gap: 8 },
+    emptyTitle: { fontSize: 17, fontWeight: '700', color: colors.ink },
+    emptySub: { fontSize: 14, color: colors.muted, textAlign: 'center', lineHeight: 20 },
+    alertCard: { gap: 10 },
+    alertCardUrgent: {
+      borderColor: colors.urgent,
+      backgroundColor: colors.urgentBg,
+    },
+    alertCardReady: {
+      borderColor: colors.success,
+      backgroundColor: colors.successBg,
+    },
+    cardTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    tableBadge: {
+      backgroundColor: colors.primary,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    tableBadgeText: {
+      color: colors.primaryText,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    timerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    urgentPill: {
+      backgroundColor: colors.urgent,
+      borderRadius: 6,
+      paddingHorizontal: 7,
+      paddingVertical: 3,
+    },
+    urgentPillText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+    timerText: { fontSize: 15, fontWeight: '700', color: colors.muted },
+    reqTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    reqTitle: { fontSize: 18, fontWeight: '700', color: colors.ink, flex: 1 },
+    noteText: { fontSize: 14, color: colors.ink, lineHeight: 20 },
+    actions: { flexDirection: 'row', gap: 10, marginTop: 4 },
+    actionBtn: {
+      flex: 1,
+      minHeight: 46,
+      borderRadius: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+    },
+    ackBtn: { backgroundColor: colors.accent },
+    ackBtnText: { color: '#121212', fontSize: 15, fontWeight: '700' },
+    ackedTag: {
+      flex: 1,
+      minHeight: 46,
+      borderRadius: 12,
+      backgroundColor: colors.warnBg,
+      borderWidth: 1,
+      borderColor: colors.warn,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+    },
+    ackedTagText: { color: colors.warn, fontSize: 14, fontWeight: '600' },
+    doneBtn: { backgroundColor: colors.primary },
+    doneBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  });

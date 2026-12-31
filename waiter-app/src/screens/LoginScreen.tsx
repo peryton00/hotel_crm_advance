@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import {
   AuthSession,
   getApiBaseUrl,
@@ -17,7 +18,7 @@ import {
   setApiBaseUrl,
 } from '../api';
 import { configureAndRegisterPush } from '../push';
-import { colors, shared } from '../theme';
+import { ThemeColors, useTheme } from '../theme';
 import { DEFAULT_API_BASE_URL, formatLocalLanUrl } from '../utils';
 
 interface LoginScreenProps {
@@ -25,8 +26,11 @@ interface LoginScreenProps {
 }
 
 export function LoginScreen({ onSuccess }: LoginScreenProps) {
+  const { isDark, colors, shared, toggleTheme } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [showServerConfig, setShowServerConfig] = useState(false);
   const [serverMode, setServerMode] = useState<'cloud' | 'lan'>('cloud');
   const [lanIp, setLanIp] = useState('192.168.1.10');
@@ -83,8 +87,26 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
       >
+        <View style={styles.themeRow}>
+          <Pressable
+            onPress={toggleTheme}
+            accessibilityLabel={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            style={({ pressed }) => [styles.themeBtn, pressed && shared.pressed]}
+          >
+            <Ionicons
+              name={isDark ? 'sunny-outline' : 'moon-outline'}
+              size={18}
+              color={colors.ink}
+            />
+            <Text style={styles.themeBtnText}>{isDark ? 'Light' : 'Dark'}</Text>
+          </Pressable>
+        </View>
+
         <View style={styles.header}>
-          <Text style={styles.eyebrow}>FLOOR OPERATIONS</Text>
+          <View style={styles.brandBadge}>
+            <Ionicons name="restaurant" size={24} color={colors.primary} />
+          </View>
+          <Text style={styles.eyebrow}>GURUKRIPA DHABA · FLOOR</Text>
           <Text style={styles.title}>Waiter Floor</Text>
           <Text style={styles.subtitle}>
             Sign in with your floor staff credentials to receive table alerts and take orders.
@@ -108,17 +130,30 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
 
           <View style={styles.field}>
             <Text style={styles.label}>Password / PIN</Text>
-            <TextInput
-              style={shared.input}
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Enter password"
-              placeholderTextColor={colors.muted}
-              secureTextEntry
-              autoCapitalize="none"
-              returnKeyType="done"
-              onSubmitEditing={handleLogin}
-            />
+            <View style={styles.passwordWrap}>
+              <TextInput
+                style={[shared.input, styles.passwordInput]}
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Enter password"
+                placeholderTextColor={colors.muted}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                returnKeyType="done"
+                onSubmitEditing={handleLogin}
+              />
+              <Pressable
+                onPress={() => setShowPassword((v) => !v)}
+                accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                style={styles.eyeBtn}
+              >
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={20}
+                  color={colors.muted}
+                />
+              </Pressable>
+            </View>
           </View>
 
           {error ? (
@@ -228,101 +263,136 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  scroll: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: 20,
-    gap: 16,
-  },
-  header: { gap: 6, marginBottom: 4 },
-  eyebrow: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1.1,
-    color: colors.muted,
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: '700',
-    color: colors.ink,
-    letterSpacing: -0.5,
-  },
-  subtitle: {
-    fontSize: 15,
-    lineHeight: 21,
-    color: colors.muted,
-  },
-  formCard: { gap: 14 },
-  field: { gap: 6 },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  errorBox: {
-    backgroundColor: colors.urgentBg,
-    borderColor: colors.urgentBorder,
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-  },
-  errorText: {
-    color: colors.urgent,
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  serverToggle: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 44,
-  },
-  serverToggleText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.muted,
-  },
-  serverCard: { gap: 12 },
-  modeRow: { flexDirection: 'row', gap: 10 },
-  modeChip: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modeChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  modeChipText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  modeChipTextActive: {
-    color: colors.primaryText,
-  },
-  lanRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  saveBtn: {
-    minHeight: 48,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: 15,
-  },
-  activeUrlText: {
-    fontSize: 12,
-    color: colors.muted,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.bg },
+    scroll: {
+      flexGrow: 1,
+      justifyContent: 'center',
+      padding: 20,
+      gap: 16,
+    },
+    themeRow: { alignItems: 'flex-end' },
+    themeBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      minHeight: 38,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+    },
+    themeBtnText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+    header: { gap: 6, marginBottom: 4 },
+    brandBadge: {
+      width: 48,
+      height: 48,
+      borderRadius: 14,
+      backgroundColor: colors.crimsonSubtle,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 4,
+    },
+    eyebrow: {
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 1.1,
+      color: colors.primary,
+    },
+    title: {
+      fontSize: 32,
+      fontWeight: '700',
+      color: colors.ink,
+      letterSpacing: -0.5,
+    },
+    subtitle: {
+      fontSize: 15,
+      lineHeight: 21,
+      color: colors.muted,
+    },
+    formCard: { gap: 14 },
+    field: { gap: 6 },
+    label: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    passwordWrap: { position: 'relative', justifyContent: 'center' },
+    passwordInput: { paddingRight: 46 },
+    eyeBtn: {
+      position: 'absolute',
+      right: 6,
+      width: 40,
+      height: 40,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    errorBox: {
+      backgroundColor: colors.urgentBg,
+      borderColor: colors.urgentBorder,
+      borderWidth: 1,
+      borderRadius: 10,
+      padding: 12,
+    },
+    errorText: {
+      color: colors.urgent,
+      fontSize: 14,
+      fontWeight: '500',
+    },
+    serverToggle: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: 44,
+    },
+    serverToggleText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.muted,
+    },
+    serverCard: { gap: 12 },
+    modeRow: { flexDirection: 'row', gap: 10 },
+    modeChip: {
+      flex: 1,
+      minHeight: 44,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modeChipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    modeChipText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    modeChipTextActive: {
+      color: colors.primaryText,
+    },
+    lanRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+    saveBtn: {
+      minHeight: 48,
+      paddingHorizontal: 16,
+      borderRadius: 12,
+      backgroundColor: colors.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    saveBtnText: {
+      color: '#121212',
+      fontWeight: '700',
+      fontSize: 15,
+    },
+    activeUrlText: {
+      fontSize: 12,
+      color: colors.muted,
+    },
+  });

@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import {
   AuthSession,
   clearSession,
@@ -16,11 +17,21 @@ import { AlertsScreen } from './src/screens/AlertsScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { OrderScreen } from './src/screens/OrderScreen';
 import { TablesScreen } from './src/screens/TablesScreen';
-import { colors, shared } from './src/theme';
+import { ThemeColors, ThemeProvider, useTheme } from './src/theme';
 
 type TabKey = 'alerts' | 'tables' | 'order';
 
 export default function App() {
+  return (
+    <ThemeProvider>
+      <WaiterAppShell />
+    </ThemeProvider>
+  );
+}
+
+function WaiterAppShell() {
+  const { isDark, colors, shared, toggleTheme } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [booting, setBooting] = useState(true);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>('alerts');
@@ -70,7 +81,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-        <StatusBar style="dark" />
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         {booting ? (
           <View style={styles.center}>
             <ActivityIndicator size="large" color={colors.ink} />
@@ -119,9 +130,22 @@ export default function App() {
                   </Text>
                 </Pressable>
                 <Pressable
+                  onPress={toggleTheme}
+                  accessibilityLabel={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                  style={({ pressed }) => [styles.iconBtn, pressed && shared.pressed]}
+                >
+                  <Ionicons
+                    name={isDark ? 'sunny-outline' : 'moon-outline'}
+                    size={18}
+                    color={colors.ink}
+                  />
+                </Pressable>
+                <Pressable
                   onPress={() => void handleLogout()}
+                  accessibilityLabel="Sign Out"
                   style={({ pressed }) => [styles.logoutBtn, pressed && shared.pressed]}
                 >
+                  <Ionicons name="log-out-outline" size={16} color={colors.ink} />
                   <Text style={styles.logoutText}>Sign Out</Text>
                 </Pressable>
               </View>
@@ -147,6 +171,11 @@ export default function App() {
                 ]}
               >
                 <View style={styles.tabLabelRow}>
+                  <Ionicons
+                    name={activeTab === 'alerts' ? 'notifications' : 'notifications-outline'}
+                    size={18}
+                    color={activeTab === 'alerts' ? '#FFFFFF' : colors.muted}
+                  />
                   <Text
                     style={[
                       styles.tabText,
@@ -173,14 +202,21 @@ export default function App() {
                   pressed && shared.pressed,
                 ]}
               >
-                <Text
-                  style={[
-                    styles.tabText,
-                    activeTab === 'tables' && styles.tabTextActive,
-                  ]}
-                >
-                  My Tables
-                </Text>
+                <View style={styles.tabLabelRow}>
+                  <Ionicons
+                    name={activeTab === 'tables' ? 'grid' : 'grid-outline'}
+                    size={18}
+                    color={activeTab === 'tables' ? '#FFFFFF' : colors.muted}
+                  />
+                  <Text
+                    style={[
+                      styles.tabText,
+                      activeTab === 'tables' && styles.tabTextActive,
+                    ]}
+                  >
+                    My Tables
+                  </Text>
+                </View>
               </Pressable>
 
               <Pressable
@@ -191,14 +227,21 @@ export default function App() {
                   pressed && shared.pressed,
                 ]}
               >
-                <Text
-                  style={[
-                    styles.tabText,
-                    activeTab === 'order' && styles.tabTextActive,
-                  ]}
-                >
-                  Order
-                </Text>
+                <View style={styles.tabLabelRow}>
+                  <Ionicons
+                    name={activeTab === 'order' ? 'restaurant' : 'restaurant-outline'}
+                    size={18}
+                    color={activeTab === 'order' ? '#FFFFFF' : colors.muted}
+                  />
+                  <Text
+                    style={[
+                      styles.tabText,
+                      activeTab === 'order' && styles.tabTextActive,
+                    ]}
+                  >
+                    Order
+                  </Text>
+                </View>
               </Pressable>
             </View>
           </View>
@@ -208,75 +251,88 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.card },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
-  shell: { flex: 1, backgroundColor: colors.bg },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: colors.card,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  staffName: { fontSize: 16, fontWeight: '700', color: colors.ink },
-  staffRole: { fontSize: 12, fontWeight: '600', color: colors.muted },
-  topActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dutyPill: {
-    minHeight: 40,
-    paddingHorizontal: 12,
-    borderRadius: 20,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  dutyPillOn: { backgroundColor: colors.successBg, borderColor: '#BBF7D0' },
-  dutyPillOff: { backgroundColor: colors.chipBg, borderColor: colors.border },
-  dutyDot: { width: 8, height: 8, borderRadius: 4 },
-  dutyText: { fontSize: 13, fontWeight: '700' },
-  logoutBtn: {
-    minHeight: 40,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoutText: { fontSize: 13, fontWeight: '600', color: colors.ink },
-  body: { flex: 1 },
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: colors.card,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    gap: 6,
-  },
-  tabItem: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabItemActive: { backgroundColor: colors.primary },
-  tabLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  tabText: { fontSize: 14, fontWeight: '700', color: colors.muted },
-  tabTextActive: { color: '#FFFFFF' },
-  badge: {
-    backgroundColor: colors.urgent,
-    borderRadius: 10,
-    minWidth: 20,
-    height: 20,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.card },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+    shell: { flex: 1, backgroundColor: colors.bg },
+    topBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      backgroundColor: colors.card,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    staffName: { fontSize: 16, fontWeight: '700', color: colors.ink },
+    staffRole: { fontSize: 12, fontWeight: '700', color: colors.primary },
+    topActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    dutyPill: {
+      minHeight: 38,
+      paddingHorizontal: 10,
+      borderRadius: 20,
+      borderWidth: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    dutyPillOn: { backgroundColor: colors.successBg, borderColor: colors.success },
+    dutyPillOff: { backgroundColor: colors.chipBg, borderColor: colors.border },
+    dutyDot: { width: 8, height: 8, borderRadius: 4 },
+    dutyText: { fontSize: 12, fontWeight: '700' },
+    iconBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    logoutBtn: {
+      minHeight: 38,
+      paddingHorizontal: 10,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 5,
+    },
+    logoutText: { fontSize: 12, fontWeight: '600', color: colors.ink },
+    body: { flex: 1 },
+    tabBar: {
+      flexDirection: 'row',
+      backgroundColor: colors.card,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingHorizontal: 8,
+      paddingVertical: 6,
+      gap: 6,
+    },
+    tabItem: {
+      flex: 1,
+      minHeight: 48,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tabItemActive: { backgroundColor: colors.primary },
+    tabLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    tabText: { fontSize: 13, fontWeight: '700', color: colors.muted },
+    tabTextActive: { color: '#FFFFFF' },
+    badge: {
+      backgroundColor: colors.accent,
+      borderRadius: 10,
+      minWidth: 20,
+      height: 20,
+      paddingHorizontal: 6,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    badgeText: { color: '#121212', fontSize: 11, fontWeight: '800' },
+  });

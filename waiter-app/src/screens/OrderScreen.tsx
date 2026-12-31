@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import {
   createDineInOrder,
   listActiveOrders,
@@ -22,7 +23,7 @@ import {
   StaffUser,
   subscribeToEvents,
 } from '../api';
-import { colors, shared } from '../theme';
+import { ThemeColors, useTheme } from '../theme';
 import {
   filterOrderableTables,
   formatOrderStatusLabel,
@@ -37,6 +38,8 @@ interface OrderScreenProps {
 }
 
 export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
+  const { colors, shared } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [tables, setTables] = useState<RestaurantTable[]>([]);
   const [activeOrders, setActiveOrders] = useState<Order[]>([]);
   const [showActiveDishes, setShowActiveDishes] = useState(true);
@@ -335,14 +338,17 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
           </View>
         ) : null}
 
-        <TextInput
-          style={shared.input}
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search menu items..."
-          placeholderTextColor={colors.muted}
-          returnKeyType="search"
-        />
+        <View style={styles.searchWrap}>
+          <Ionicons name="search-outline" size={18} color={colors.muted} />
+          <TextInput
+            style={styles.searchInput}
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search menu items..."
+            placeholderTextColor={colors.muted}
+            returnKeyType="search"
+          />
+        </View>
 
         {categories.length > 0 ? (
           <ScrollView
@@ -498,107 +504,125 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  controls: { padding: 16, paddingBottom: 8, gap: 10 },
-  chipRow: { gap: 8, alignItems: 'center' },
-  noTablesText: { fontSize: 13, color: colors.muted, paddingVertical: 10 },
-  chip: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  chipTextActive: { color: '#FFFFFF' },
-  activeDishesCard: {
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 6,
-  },
-  activeDishesHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  activeDishesTitle: { fontSize: 12, fontWeight: '700', color: colors.ink },
-  activeDishesToggle: { fontSize: 12, fontWeight: '600', color: colors.accent },
-  activeDishesList: { gap: 4 },
-  activeDishRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  activeDishName: { fontSize: 12, color: colors.ink, flex: 1 },
-  activeDishStatus: { fontSize: 11, fontWeight: '700', color: colors.muted },
-  catChip: {
-    minHeight: 36,
-    paddingHorizontal: 12,
-    borderRadius: 18,
-    backgroundColor: colors.chipBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  catChipActive: { backgroundColor: colors.accent },
-  catText: { fontSize: 13, fontWeight: '600', color: colors.ink },
-  catTextActive: { color: '#FFFFFF' },
-  banner: { borderRadius: 10, padding: 10, borderWidth: 1 },
-  bannerOk: { backgroundColor: colors.successBg, borderColor: '#BBF7D0' },
-  bannerErr: { backgroundColor: colors.urgentBg, borderColor: colors.urgentBorder },
-  bannerText: { fontSize: 13, fontWeight: '600' },
-  menuList: { padding: 16, paddingTop: 6, gap: 10 },
-  menuCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingVertical: 12,
-  },
-  menuInfo: { flex: 1, gap: 4 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  vegDot: {
-    width: 14,
-    height: 14,
-    borderWidth: 1.5,
-    borderRadius: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  vegInner: { width: 7, height: 7, borderRadius: 3.5 },
-  menuName: { fontSize: 16, fontWeight: '600', color: colors.ink, flex: 1 },
-  menuPrice: { fontSize: 14, fontWeight: '700', color: colors.muted },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  stepBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepAddBtn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  stepBtnText: { fontSize: 20, fontWeight: '600', color: colors.ink },
-  qtyText: { fontSize: 16, fontWeight: '700', minWidth: 22, textAlign: 'center' },
-  cartBar: {
-    backgroundColor: colors.card,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    padding: 12,
-    gap: 8,
-  },
-  noteInput: { minHeight: 44, paddingVertical: 8 },
-  submitBtn: { backgroundColor: colors.accent },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.bg },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+    controls: { padding: 16, paddingBottom: 8, gap: 10 },
+    chipRow: { gap: 8, alignItems: 'center' },
+    noTablesText: { fontSize: 13, color: colors.muted, paddingVertical: 10 },
+    chip: {
+      minHeight: 44,
+      paddingHorizontal: 14,
+      borderRadius: 10,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    chipText: { fontSize: 14, fontWeight: '700', color: colors.ink },
+    chipTextActive: { color: '#FFFFFF' },
+    activeDishesCard: {
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      gap: 6,
+    },
+    activeDishesHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    activeDishesTitle: { fontSize: 12, fontWeight: '700', color: colors.ink },
+    activeDishesToggle: { fontSize: 12, fontWeight: '700', color: colors.primary },
+    activeDishesList: { gap: 4 },
+    activeDishRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    activeDishName: { fontSize: 12, color: colors.ink, flex: 1 },
+    activeDishStatus: { fontSize: 11, fontWeight: '700', color: colors.muted },
+    searchWrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: colors.inputBg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      minHeight: 46,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 15,
+      color: colors.ink,
+      paddingVertical: 10,
+    },
+    catChip: {
+      minHeight: 36,
+      paddingHorizontal: 12,
+      borderRadius: 18,
+      backgroundColor: colors.chipBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    catChipActive: { backgroundColor: colors.accent },
+    catText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+    catTextActive: { color: '#121212', fontWeight: '700' },
+    banner: { borderRadius: 10, padding: 10, borderWidth: 1 },
+    bannerOk: { backgroundColor: colors.successBg, borderColor: colors.success },
+    bannerErr: { backgroundColor: colors.urgentBg, borderColor: colors.urgentBorder },
+    bannerText: { fontSize: 13, fontWeight: '600' },
+    menuList: { padding: 16, paddingTop: 6, gap: 10 },
+    menuCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      paddingVertical: 12,
+    },
+    menuInfo: { flex: 1, gap: 4 },
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    vegDot: {
+      width: 14,
+      height: 14,
+      borderWidth: 1.5,
+      borderRadius: 3,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    vegInner: { width: 7, height: 7, borderRadius: 3.5 },
+    menuName: { fontSize: 16, fontWeight: '600', color: colors.ink, flex: 1 },
+    menuPrice: { fontSize: 14, fontWeight: '700', color: colors.muted },
+    stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    stepBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stepAddBtn: { backgroundColor: colors.primary, borderColor: colors.primary },
+    stepBtnText: { fontSize: 20, fontWeight: '600', color: colors.ink },
+    qtyText: { fontSize: 16, fontWeight: '700', color: colors.ink, minWidth: 22, textAlign: 'center' },
+    cartBar: {
+      backgroundColor: colors.card,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      padding: 12,
+      gap: 8,
+    },
+    noteInput: { minHeight: 44, paddingVertical: 8 },
+    submitBtn: { backgroundColor: colors.primary },
+  });
