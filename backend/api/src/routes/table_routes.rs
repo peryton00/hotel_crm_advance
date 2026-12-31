@@ -269,6 +269,15 @@ pub async fn assign_table_waiter(
     .await?
     .ok_or_else(|| AppError::NotFound("Table not found".into()))?;
 
+    sqlx::query(
+        "UPDATE orders SET assigned_waiter_id = $3, server_staff_id = $3, updated_at = NOW() WHERE restaurant_id = $1 AND table_id = $2 AND UPPER(status::text) NOT IN ('COMPLETED','CANCELLED') AND UPPER(COALESCE(payment_status::text,'UNPAID')) NOT IN ('PAID','REFUNDED')",
+    )
+    .bind(tenant.restaurant_id)
+    .bind(table_id)
+    .bind(valid_waiter_id)
+    .execute(&pool)
+    .await?;
+
     crate::ws::broadcast_table_waiter_assigned(
         table.id,
         &table.table_number,
@@ -372,6 +381,15 @@ pub async fn claim_table(
         .await;
     }
 
+    sqlx::query(
+        "UPDATE orders SET assigned_waiter_id = $3, server_staff_id = $3, updated_at = NOW() WHERE restaurant_id = $1 AND table_id = $2 AND UPPER(status::text) NOT IN ('COMPLETED','CANCELLED') AND UPPER(COALESCE(payment_status::text,'UNPAID')) NOT IN ('PAID','REFUNDED')",
+    )
+    .bind(tenant.restaurant_id)
+    .bind(table_id)
+    .bind(staff_id)
+    .execute(&pool)
+    .await?;
+
     crate::ws::broadcast_table_waiter_assigned(
         table.id,
         &table_number,
@@ -469,17 +487,13 @@ pub async fn release_table(
     .fetch_one(&pool)
     .await?;
 
-    if let Some(ref sid) = session_id {
-        let _ = sqlx::query(
-            "UPDATE orders SET assigned_waiter_id = NULL WHERE restaurant_id = $1 AND table_id = $2 AND seating_session_id = $3 AND assigned_waiter_id = $4",
-        )
-        .bind(tenant.restaurant_id)
-        .bind(table_id)
-        .bind(sid)
-        .bind(current_waiter.unwrap_or(staff_id))
-        .execute(&pool)
-        .await;
-    }
+    sqlx::query(
+        "UPDATE orders SET assigned_waiter_id = NULL, server_staff_id = NULL, updated_at = NOW() WHERE restaurant_id = $1 AND table_id = $2 AND UPPER(status::text) NOT IN ('COMPLETED','CANCELLED') AND UPPER(COALESCE(payment_status::text,'UNPAID')) NOT IN ('PAID','REFUNDED')",
+    )
+    .bind(tenant.restaurant_id)
+    .bind(table_id)
+    .execute(&pool)
+    .await?;
 
     crate::ws::broadcast_table_waiter_assigned(
         table.id,

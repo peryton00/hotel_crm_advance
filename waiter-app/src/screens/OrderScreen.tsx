@@ -63,6 +63,7 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
   // Only apply preselectedTableId when it explicitly changes (never snap back on manual chip tap)
   useEffect(() => {
     if (preselectedTableId !== lastPreselectRef.current) {
+      if (orderableTables.length === 0) return;
       lastPreselectRef.current = preselectedTableId;
       if (preselectedTableId && orderableTables.some((t) => t.id === preselectedTableId)) {
         setSelectedTableId(preselectedTableId);
@@ -70,8 +71,9 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
     }
   }, [preselectedTableId, orderableTables]);
 
-  // Keep selectedTableId valid when the orderable table list updates
+  // Keep selectedTableId valid once orderableTables are loaded
   useEffect(() => {
+    if (loading || orderableTables.length === 0) return;
     setSelectedTableId((prev) => {
       if (prev && orderableTables.some((t) => t.id === prev)) return prev;
       if (preselectedTableId && orderableTables.some((t) => t.id === preselectedTableId)) {
@@ -79,7 +81,7 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
       }
       return orderableTables[0]?.id ?? null;
     });
-  }, [orderableTables, preselectedTableId]);
+  }, [loading, orderableTables, preselectedTableId]);
 
   const loadData = useCallback(async () => {
     try {

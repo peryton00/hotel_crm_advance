@@ -970,7 +970,7 @@ export class KdsBoardComponent {
       .orders()
       .filter((o) => this.kitchenStatuses.has(o.status) && o.paymentStatus !== 'PAID')
       .slice()
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+      .sort((a, b) => this.parseUtcMs(b.createdAt) - this.parseUtcMs(a.createdAt)),
   );
 
   readonly filteredOrders = computed(() => {
@@ -1069,8 +1069,18 @@ export class KdsBoardComponent {
     return list.filter((o) => o.status === 'READY').length;
   }
 
+  private parseUtcMs(raw: string): number {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return Number.NaN;
+    const iso =
+      /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(trimmed) && !trimmed.endsWith('Z')
+        ? `${trimmed.replace(' ', 'T')}Z`
+        : trimmed;
+    return Date.parse(iso);
+  }
+
   elapsedMinutes(createdAt: string): number {
-    const created = new Date(createdAt).getTime();
+    const created = this.parseUtcMs(createdAt);
     if (Number.isNaN(created)) return 0;
     return Math.max(0, Math.floor((this.nowTick() - created) / 60000));
   }

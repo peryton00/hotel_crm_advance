@@ -270,7 +270,7 @@ async fn claim_table(
     .fetch_one(&mut *tx)
     .await?;
     sqlx::query(
-        "UPDATE orders SET assigned_waiter_id=COALESCE(assigned_waiter_id, ?1) WHERE restaurant_id=?2 AND table_id=?3 AND UPPER(status) NOT IN ('COMPLETED','CANCELLED') AND UPPER(COALESCE(payment_status,'UNPAID')) NOT IN ('PAID','REFUNDED')",
+        "UPDATE orders SET assigned_waiter_id=?1, server_staff_id=?1, updated_at=datetime('now') WHERE restaurant_id=?2 AND table_id=?3 AND UPPER(status) NOT IN ('COMPLETED','CANCELLED') AND UPPER(COALESCE(payment_status,'UNPAID')) NOT IN ('PAID','REFUNDED')",
     )
     .bind(&staff_id)
     .bind(&rid)
@@ -335,17 +335,13 @@ async fn release_table(
     .bind(&rid)
     .fetch_one(&mut *tx)
     .await?;
-    if let Some(ref sid) = session_id {
-        sqlx::query(
-            "UPDATE orders SET assigned_waiter_id=NULL WHERE restaurant_id=?1 AND table_id=?2 AND seating_session_id=?3 AND assigned_waiter_id=?4",
-        )
-        .bind(&rid)
-        .bind(&id)
-        .bind(sid)
-        .bind(current_waiter.as_deref().unwrap_or(&staff_id))
-        .execute(&mut *tx)
-        .await?;
-    }
+    sqlx::query(
+        "UPDATE orders SET assigned_waiter_id=NULL, server_staff_id=NULL, updated_at=datetime('now') WHERE restaurant_id=?1 AND table_id=?2 AND UPPER(status) NOT IN ('COMPLETED','CANCELLED') AND UPPER(COALESCE(payment_status,'UNPAID')) NOT IN ('PAID','REFUNDED')",
+    )
+    .bind(&rid)
+    .bind(&id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     let val = record(row)?;
     if let Ok(tid) = Uuid::parse_str(&id) {

@@ -21,10 +21,27 @@ export function formatLocalLanUrl(ipOrHost: string, port = '3000'): string {
   return `http://${hostWithPort}/api/v1`;
 }
 
+export function parseUtcMs(raw: string): number {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return Number.NaN;
+  const iso =
+    /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(trimmed) && !trimmed.endsWith('Z')
+      ? `${trimmed.replace(' ', 'T')}Z`
+      : trimmed;
+  return Date.parse(iso);
+}
+
 export function getElapsedSeconds(createdAtIso: string, nowMs = Date.now()): number {
-  const createdMs = Date.parse(createdAtIso);
+  const createdMs = parseUtcMs(createdAtIso);
   if (Number.isNaN(createdMs)) return 0;
   return Math.max(0, Math.floor((nowMs - createdMs) / 1000));
+}
+
+export function formatOrderNumber(orderNumber: string, maxLen = 10): string {
+  const raw = (orderNumber || '').trim();
+  if (!raw) return '—';
+  if (raw.length <= maxLen) return raw;
+  return `${raw.slice(0, maxLen)}...`;
 }
 
 export function isUrgentAlert(createdAtIso: string, nowMs = Date.now()): boolean {

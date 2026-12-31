@@ -22,7 +22,12 @@ import {
   subscribeToEvents,
 } from '../api';
 import { colors, shared } from '../theme';
-import { formatOrderStatusLabel, formatPaise, isActiveUnpaidOrder } from '../utils';
+import {
+  formatOrderNumber,
+  formatOrderStatusLabel,
+  formatPaise,
+  isActiveUnpaidOrder,
+} from '../utils';
 
 interface TablesScreenProps {
   user: StaffUser;
@@ -233,7 +238,9 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
                       ]}
                     >
                       <View style={styles.orderTop}>
-                        <Text style={styles.orderNum}>#{ord.order_number}</Text>
+                        <Text style={styles.orderNum} numberOfLines={1}>
+                          #{formatOrderNumber(ord.order_number)}
+                        </Text>
                         <View
                           style={[
                             styles.statusBadge,
@@ -380,12 +387,12 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
             {detailTarget ? (
               <>
                 <View style={styles.modalHeader}>
-                  <View>
+                  <View style={styles.modalTitleWrap}>
                     <Text style={styles.modalEyebrow}>
                       Table {detailTarget.table.table_number} · Active Session
                     </Text>
-                    <Text style={styles.modalTitle}>
-                      Order #{detailTarget.order.order_number}
+                    <Text style={styles.modalTitle} numberOfLines={1}>
+                      Order #{formatOrderNumber(detailTarget.order.order_number)}
                     </Text>
                   </View>
                   <Text style={styles.modalStatus}>
@@ -507,8 +514,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
-  orderNum: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  orderNum: { fontSize: 14, fontWeight: '800', color: colors.ink, flex: 1, flexShrink: 1 },
   statusBadge: {
     backgroundColor: colors.chipBg,
     borderRadius: 8,
@@ -592,7 +600,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
   },
+  modalTitleWrap: { flex: 1, flexShrink: 1 },
   modalEyebrow: { fontSize: 12, fontWeight: '700', color: colors.accent },
   modalTitle: { fontSize: 20, fontWeight: '700', color: colors.ink },
   modalStatus: { fontSize: 13, fontWeight: '700', color: colors.primary },

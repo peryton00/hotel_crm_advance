@@ -1774,11 +1774,24 @@ export class RestaurantDataService {
         base.assigned_waiter_name ||
         base.assignedWaiterName ||
         this.resolveWaiterName(base.assigned_waiter_id || base.assignedWaiterId),
-      createdAt: base.created_at || base.createdAt || new Date().toISOString(),
-      updatedAt: base.updated_at || base.updatedAt || new Date().toISOString(),
-      settledAt: base.settled_at || base.settledAt,
+      createdAt:
+        this.normalizeUtcTimestamp(base.created_at || base.createdAt) || new Date().toISOString(),
+      updatedAt:
+        this.normalizeUtcTimestamp(base.updated_at || base.updatedAt) || new Date().toISOString(),
+      settledAt: this.normalizeUtcTimestamp(base.settled_at || base.settledAt),
       timeline: base.timeline || [],
     };
+  }
+
+  private normalizeUtcTimestamp(raw?: string | null): string | undefined {
+    if (!raw || typeof raw !== 'string') return undefined;
+    const trimmed = raw.trim();
+    if (!trimmed) return undefined;
+    // SQLite datetime('now') produces 'YYYY-MM-DD HH:MM:SS' in UTC without 'Z'
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(trimmed) && !trimmed.endsWith('Z')) {
+      return `${trimmed.replace(' ', 'T')}Z`;
+    }
+    return trimmed;
   }
 
   // --- Real Database Mutation Methods ---
@@ -3128,6 +3141,21 @@ export class RestaurantDataService {
           t.id === tableId
             ? { ...t, assignedWaiterId: waiterId, assignedWaiterName: waiterName }
             : t,
+        ),
+      );
+      this.orders.set(
+        this.orders().map((o) =>
+          o.tableId === tableId &&
+          o.status !== 'COMPLETED' &&
+          o.status !== 'CANCELLED' &&
+          o.paymentStatus !== 'PAID'
+            ? {
+                ...o,
+                assignedWaiterId: waiterId,
+                assignedWaiterName: waiterName,
+                serverStaffId: waiterId,
+              }
+            : o,
         ),
       );
       return;
