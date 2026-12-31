@@ -222,13 +222,17 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
       setBanner({ type: 'err', text: 'Table is no longer available for ordering.' });
       return;
     }
+    const activeSessionId =
+      table.current_seating_session_id ??
+      activeOrders.find((o) => o.table_id === selectedTableId)?.seating_session_id ??
+      undefined;
     setSubmitting(true);
     setBanner(null);
     try {
       const created = await createDineInOrder({
         order_type: 'dine_in',
         table_id: selectedTableId,
-        seating_session_id: table.current_seating_session_id ?? undefined,
+        seating_session_id: activeSessionId,
         idempotency_key: idempotencyKey,
         items: selectedItems,
         notes: orderNote.trim() || undefined,

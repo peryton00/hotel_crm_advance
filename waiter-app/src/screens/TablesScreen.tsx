@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -35,6 +36,10 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [detailTarget, setDetailTarget] = useState<{
+    order: Order;
+    table: RestaurantTable;
+  } | null>(null);
 
   const fetchTables = useCallback(async () => {
     try {
@@ -218,9 +223,14 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
                   const isReady = ord.status.toUpperCase() === 'READY';
                   const ordBusy = busyId === ord.id;
                   return (
-                    <View
+                    <Pressable
                       key={ord.id}
-                      style={[styles.orderBox, isReady && styles.orderBoxReady]}
+                      onPress={() => setDetailTarget({ order: ord, table: t })}
+                      style={({ pressed }) => [
+                        styles.orderBox,
+                        isReady && styles.orderBoxReady,
+                        pressed && shared.pressed,
+                      ]}
                     >
                       <View style={styles.orderTop}>
                         <Text style={styles.orderNum}>#{ord.order_number}</Text>
@@ -254,12 +264,15 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
 
                       <View style={styles.orderBottom}>
                         <Text style={[styles.orderTotal, shared.tabular]}>
-                          {formatPaise(ord.total_amount_paise)}
+                          {formatPaise(ord.total_amount_paise)} · Tap for detail
                         </Text>
                         {isReady ? (
                           <Pressable
                             disabled={ordBusy}
-                            onPress={() => void handleMarkServed(ord.id)}
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              void handleMarkServed(ord.id);
+                            }}
                             style={({ pressed }) => [
                               styles.servedBtn,
                               pressed && shared.pressed,
@@ -272,7 +285,7 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
                           </Pressable>
                         ) : null}
                       </View>
-                    </View>
+                    </Pressable>
                   );
                 })}
               </View>
@@ -355,6 +368,96 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
           </View>
         </View>
       ) : null}
+
+      <Modal
+        visible={Boolean(detailTarget)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setDetailTarget(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            {detailTarget ? (
+              <>
+                <View style={styles.modalHeader}>
+                  <View>
+                    <Text style={styles.modalEyebrow}>
+                      Table {detailTarget.table.table_number} · Active Session
+                    </Text>
+                    <Text style={styles.modalTitle}>
+                      Order #{detailTarget.order.order_number}
+                    </Text>
+                  </View>
+                  <Text style={styles.modalStatus}>
+                    {formatOrderStatusLabel(detailTarget.order.status)}
+                  </Text>
+                </View>
+
+                {detailTarget.order.notes ? (
+                  <Text style={styles.modalNote}>Note: {detailTarget.order.notes}</Text>
+                ) : null}
+
+                <ScrollView style={styles.modalItemsScroll}>
+                  {(detailTarget.order.items || []).map((it) => (
+                    <View key={it.id} style={styles.modalItemRow}>
+                      <Text style={styles.modalItemName}>
+                        {it.quantity}× {it.item_name}
+                      </Text>
+                      <Text style={[styles.modalItemPrice, shared.tabular]}>
+                        {formatPaise(it.unit_price_paise * it.quantity)}
+                      </Text>
+                    </View>
+                  ))}
+                </ScrollView>
+
+                <View style={styles.modalTotalRow}>
+                  <Text style={styles.modalTotalLabel}>Order Total</Text>
+                  <Text style={[styles.modalTotalVal, shared.tabular]}>
+                    {formatPaise(detailTarget.order.total_amount_paise)}
+                  </Text>
+                </View>
+
+                <View style={styles.modalActions}>
+                  {detailTarget.order.status.toUpperCase() === 'READY' ? (
+                    <Pressable
+                      disabled={busyId === detailTarget.order.id}
+                      onPress={() => {
+                        const oid = detailTarget.order.id;
+                        setDetailTarget(null);
+                        void handleMarkServed(oid);
+                      }}
+                      style={({ pressed }) => [
+                        styles.modalServedBtn,
+                        pressed && shared.pressed,
+                      ]}
+                    >
+                      <Text style={styles.modalServedText}>Mark Served</Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    onPress={() => {
+                      const targetTable = detailTarget.table;
+                      setDetailTarget(null);
+                      onOrderForTable(targetTable);
+                    }}
+                    style={({ pressed }) => [shared.primaryBtn, pressed && shared.pressed]}
+                  >
+                    <Text style={shared.primaryBtnText}>
+                      Add Dishes to Table {detailTarget.table.table_number}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setDetailTarget(null)}
+                    style={({ pressed }) => [styles.modalCloseBtn, pressed && shared.pressed]}
+                  >
+                    <Text style={styles.modalCloseText}>Close</Text>
+                  </Pressable>
+                </View>
+              </>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -472,4 +575,62 @@ const styles = StyleSheet.create({
   },
   miniName: { fontSize: 15, fontWeight: '700', color: colors.ink },
   miniStatus: { fontSize: 11, fontWeight: '600', color: colors.muted },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    gap: 12,
+    maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  modalEyebrow: { fontSize: 12, fontWeight: '700', color: colors.accent },
+  modalTitle: { fontSize: 20, fontWeight: '700', color: colors.ink },
+  modalStatus: { fontSize: 13, fontWeight: '700', color: colors.primary },
+  modalNote: { fontSize: 13, color: colors.warn, fontWeight: '600' },
+  modalItemsScroll: { maxHeight: 240 },
+  modalItemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  modalItemName: { fontSize: 15, color: colors.ink, flex: 1 },
+  modalItemPrice: { fontSize: 14, fontWeight: '600', color: colors.ink },
+  modalTotalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingTop: 4,
+  },
+  modalTotalLabel: { fontSize: 15, fontWeight: '700', color: colors.ink },
+  modalTotalVal: { fontSize: 17, fontWeight: '700', color: colors.ink },
+  modalActions: { gap: 8, marginTop: 4 },
+  modalServedBtn: {
+    minHeight: 46,
+    borderRadius: 12,
+    backgroundColor: colors.success,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalServedText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  modalCloseBtn: {
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalCloseText: { color: colors.ink, fontSize: 15, fontWeight: '600' },
 });
