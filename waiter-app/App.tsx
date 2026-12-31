@@ -449,7 +449,11 @@ function WaiterAppShell() {
                   onPendingCountChange={setPendingAlertCount}
                 />
               ) : activeTab === 'tables' ? (
-                <TablesScreen user={session.user} onOrderForTable={handleOrderForTable} />
+                <TablesScreen
+                  user={session.user}
+                  onOrderForTable={handleOrderForTable}
+                  onOrderServed={() => void syncPendingAlerts()}
+                />
               ) : (
                 <OrderScreen user={session.user} preselectedTableId={selectedOrderTableId} />
               )}

@@ -1995,6 +1995,8 @@ async fn order_status(
     tx.commit().await?;
     if status == "READY" {
         floor::create_order_ready_alert_sqlite(&s.pool, &rid, &id, &order).await;
+    } else if status == "SERVED" {
+        floor::complete_order_ready_alerts_sqlite(&s.pool, &rid, &order).await;
     }
     crate::ws::broadcast_new_order(&order);
     ok(order)

@@ -125,6 +125,29 @@ pub async fn update_order_status(
     )
     .await?;
 
+    if req.status.eq_ignore_ascii_case("SERVED") {
+        if let Some(tid) = order.order.table_id {
+            if let Ok(updated_reqs) = sqlx::query_as::<_, crate::push::ServiceRequestRow>(
+                "UPDATE service_requests SET status = 'DONE', updated_at = NOW()
+                 WHERE restaurant_id = $1 AND table_id = $2 AND request_type = 'ORDER_READY'
+                 AND status IN ('PENDING', 'ACKNOWLEDGED')
+                 AND ($3::uuid IS NULL OR seating_session_id IS NULL OR seating_session_id = $3)
+                 RETURNING id, restaurant_id, table_id, seating_session_id, assigned_waiter_id,
+                           request_type, note, status, acknowledged_by, created_at, updated_at",
+            )
+            .bind(tenant.restaurant_id)
+            .bind(tid)
+            .bind(order.order.seating_session_id)
+            .fetch_all(&pool)
+            .await
+            {
+                for sr in updated_reqs {
+                    crate::ws::broadcast_service_request_updated(&sr);
+                }
+            }
+        }
+    }
+
     Ok(Json(ApiResponse::success(order)))
 }
 

@@ -918,3 +918,30 @@ pub(crate) async fn create_order_ready_alert_sqlite(
         );
     }
 }
+
+pub async fn complete_order_ready_alerts_sqlite(pool: &SqlitePool, rid: &str, order: &Value) {
+    let Some(table_id) = order["table_id"].as_str() else {
+        return;
+    };
+    let session_id = order["seating_session_id"].as_str();
+    let Ok(rows) = sqlx::query(
+        "UPDATE service_requests SET status='DONE', updated_at=datetime('now')
+         WHERE restaurant_id=?1 AND table_id=?2 AND request_type='ORDER_READY'
+         AND status IN ('PENDING','ACKNOWLEDGED')
+         AND (?3 IS NULL OR seating_session_id IS NULL OR seating_session_id=?3)
+         RETURNING *",
+    )
+    .bind(rid)
+    .bind(table_id)
+    .bind(session_id)
+    .fetch_all(pool)
+    .await
+    else {
+        return;
+    };
+    for row in rows {
+        if let Ok(val) = record(row) {
+            crate::ws::broadcast_service_request_updated(&val);
+        }
+    }
+}

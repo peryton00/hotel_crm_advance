@@ -23,7 +23,7 @@ import {
   subscribeToEvents,
 } from '../api';
 import { ThemeColors, useTheme } from '../theme';
-import { triggerHaptic } from '../push';
+import { stopAttentionVibration, triggerHaptic } from '../push';
 import {
   formatElapsed,
   formatOrderNumber,
@@ -36,9 +36,10 @@ import {
 interface TablesScreenProps {
   user: StaffUser;
   onOrderForTable: (table: RestaurantTable) => void;
+  onOrderServed?: () => void;
 }
 
-export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
+export function TablesScreen({ user, onOrderForTable, onOrderServed }: TablesScreenProps) {
   const { colors, shared } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [tables, setTables] = useState<RestaurantTable[]>([]);
@@ -122,12 +123,14 @@ export function TablesScreen({ user, onOrderForTable }: TablesScreenProps) {
   }
 
   async function handleMarkServed(orderId: string) {
+    stopAttentionVibration();
     triggerHaptic('tap');
     setBusyId(orderId);
     setError(null);
     try {
       await markOrderReadyServed(orderId);
       triggerHaptic('success');
+      onOrderServed?.();
       await fetchTables();
     } catch (err) {
       triggerHaptic('error');
