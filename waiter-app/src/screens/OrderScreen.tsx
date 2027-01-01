@@ -25,6 +25,7 @@ import {
   subscribeToEvents,
 } from '../api';
 import { ThemeColors, useTheme } from '../theme';
+import { triggerHaptic } from '../push';
 import {
   filterOrderableTables,
   formatOrderStatusLabel,
@@ -53,6 +54,7 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({});
   const [orderNote, setOrderNote] = useState('');
+  const [reviewingOrder, setReviewingOrder] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -182,20 +184,36 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
     });
   }, [items, selectedCategoryId, search]);
 
+  const selectedCartItems = useMemo(
+    () =>
+      items
+        .filter((i) => (cart[i.id] || 0) > 0)
+        .map((i) => ({
+          item: i,
+          qty: cart[i.id],
+          linePaise: cart[i.id] * i.base_price_paise,
+        })),
+    [cart, items]
+  );
+
   const cartSummary = useMemo(() => {
     let count = 0;
     let totalPaise = 0;
-    for (const item of items) {
-      const qty = cart[item.id] || 0;
-      if (qty > 0) {
-        count += qty;
-        totalPaise += qty * item.base_price_paise;
-      }
+    for (const entry of selectedCartItems) {
+      count += entry.qty;
+      totalPaise += entry.linePaise;
     }
     return { count, totalPaise };
-  }, [cart, items]);
+  }, [selectedCartItems]);
+
+  useEffect(() => {
+    if (reviewingOrder && cartSummary.count === 0) {
+      setReviewingOrder(false);
+    }
+  }, [reviewingOrder, cartSummary.count]);
 
   function adjustQty(itemId: string, delta: number) {
+    triggerHaptic('tap');
     setCart((prev) => {
       const next = Math.max(0, (prev[itemId] || 0) + delta);
       if (next === 0) {
@@ -245,13 +263,16 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
       });
       setCart({});
       setOrderNote('');
+      setReviewingOrder(false);
       setIdempotencyKey(generateIdempotencyKey());
+      triggerHaptic('success');
       setBanner({
         type: 'ok',
         text: `Order #${created.order_number} sent for Table ${table.table_number}`,
       });
       void refreshTablesAndOrders();
     } catch (err) {
+      triggerHaptic('error');
       setBanner({
         type: 'err',
         text: err instanceof Error ? err.message : 'Order submission failed',
@@ -265,6 +286,170 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color={colors.ink} />
+      </View>
+    );
+  }
+
+  if (reviewingOrder) {
+    const chosenTable = orderableTables.find((t) => t.id === selectedTableId) ?? null;
+    const isExistingSession = Boolean(
+      chosenTable?.current_seating_session_id ||
+        activeOrders.some((o) => o.table_id === selectedTableId)
+    );
+    return (
+      <View style={styles.root}>
+        <View style={styles.reviewHeader}>
+          <Pressable
+            onPress={() => {
+              triggerHaptic('tap');
+              setReviewingOrder(false);
+            }}
+            style={({ pressed }) => [styles.reviewBackBtn, pressed && shared.pressed]}
+          >
+            <Ionicons name="arrow-back" size={18} color={colors.ink} />
+            <Text style={styles.reviewBackText}>Menu</Text>
+          </Pressable>
+          <View style={styles.reviewTitleWrap}>
+            <Text style={styles.reviewTitle}>Review Order</Text>
+            <Text style={styles.reviewSub} numberOfLines={1}>
+              {chosenTable
+                ? `Table ${chosenTable.table_number} · ${chosenTable.section}`
+                : 'Select a table'}
+              {isExistingSession ? ' · Add to session' : ''}
+            </Text>
+          </View>
+          <View style={styles.reviewCountPill}>
+            <Text style={[styles.reviewCountText, shared.tabular]}>
+              {cartSummary.count} {cartSummary.count === 1 ? 'item' : 'items'}
+            </Text>
+          </View>
+        </View>
+
+        {banner ? (
+          <View
+            style={[
+              styles.banner,
+              banner.type === 'ok' ? styles.bannerOk : styles.bannerErr,
+              { marginHorizontal: 16, marginTop: 10 },
+            ]}
+          >
+            <Text
+              style={[
+                styles.bannerText,
+                { color: banner.type === 'ok' ? colors.success : colors.urgent },
+              ]}
+            >
+              {banner.text}
+            </Text>
+          </View>
+        ) : null}
+
+        <ScrollView contentContainerStyle={styles.reviewList}>
+          {selectedCartItems.map(({ item, qty, linePaise }) => (
+            <View key={item.id} style={[shared.card, styles.reviewCard]}>
+              <View style={styles.reviewItemTop}>
+                <View
+                  style={[
+                    styles.vegDot,
+                    { borderColor: item.is_veg ? colors.success : colors.urgent },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.vegInner,
+                      { backgroundColor: item.is_veg ? colors.success : colors.urgent },
+                    ]}
+                  />
+                </View>
+                <View style={styles.reviewItemInfo}>
+                  <Text style={styles.menuName}>{item.name}</Text>
+                  <Text style={[styles.reviewUnitPrice, shared.tabular]}>
+                    {formatPaise(item.base_price_paise)} each
+                  </Text>
+                </View>
+                <Text style={[styles.reviewLinePrice, shared.tabular]}>
+                  {formatPaise(linePaise)}
+                </Text>
+              </View>
+
+              <View style={styles.reviewItemBottom}>
+                <Text style={styles.reviewCategoryTag}>
+                  {item.is_veg ? 'Veg' : 'Non-Veg'}
+                </Text>
+                <View style={styles.stepper}>
+                  <Pressable
+                    onPress={() => adjustQty(item.id, -1)}
+                    style={({ pressed }) => [styles.stepBtn, pressed && shared.pressed]}
+                  >
+                    <Text style={styles.stepBtnText}>−</Text>
+                  </Pressable>
+                  <Text style={[styles.qtyText, shared.tabular]}>{qty}</Text>
+                  <Pressable
+                    onPress={() => adjustQty(item.id, 1)}
+                    style={({ pressed }) => [
+                      styles.stepBtn,
+                      styles.stepAddBtn,
+                      pressed && shared.pressed,
+                    ]}
+                  >
+                    <Text style={[styles.stepBtnText, { color: '#FFFFFF' }]}>+</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          ))}
+
+          <View style={[shared.card, styles.reviewNoteCard]}>
+            <Text style={styles.reviewSectionLabel}>KITCHEN NOTE</Text>
+            <TextInput
+              style={[shared.input, styles.noteInput]}
+              value={orderNote}
+              onChangeText={setOrderNote}
+              placeholder="Cooking note (e.g. less spicy, no onion)"
+              placeholderTextColor={colors.muted}
+            />
+          </View>
+
+          <View style={[shared.card, styles.reviewSummaryCard]}>
+            <View style={styles.reviewSummaryRow}>
+              <Text style={styles.reviewSummaryLabel}>Table</Text>
+              <Text style={styles.reviewSummaryVal}>
+                {chosenTable ? `Table ${chosenTable.table_number}` : 'Not selected'}
+              </Text>
+            </View>
+            <View style={styles.reviewSummaryRow}>
+              <Text style={styles.reviewSummaryLabel}>Total Items</Text>
+              <Text style={[styles.reviewSummaryVal, shared.tabular]}>
+                {cartSummary.count}
+              </Text>
+            </View>
+            <View style={[styles.reviewSummaryRow, styles.reviewTotalRow]}>
+              <Text style={styles.reviewTotalLabel}>Order Total</Text>
+              <Text style={[styles.reviewTotalVal, shared.tabular]}>
+                {formatPaise(cartSummary.totalPaise)}
+              </Text>
+            </View>
+          </View>
+        </ScrollView>
+
+        <View style={styles.cartBar}>
+          <Pressable
+            disabled={submitting || !selectedTableId}
+            onPress={() => void handleSubmit()}
+            style={({ pressed }) => [
+              shared.primaryBtn,
+              styles.submitBtn,
+              pressed && shared.pressed,
+              (submitting || !selectedTableId) && { opacity: 0.6 },
+            ]}
+          >
+            <Text style={shared.primaryBtnText}>
+              {submitting
+                ? 'Sending...'
+                : `Send Order to Kitchen · ${formatPaise(cartSummary.totalPaise)}`}
+            </Text>
+          </Pressable>
+        </View>
       </View>
     );
   }
@@ -476,15 +661,20 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
 
       {cartSummary.count > 0 ? (
         <CartBarAnimated
-          orderNote={orderNote}
-          setOrderNote={setOrderNote}
-          submitting={submitting}
-          onSubmit={() => void handleSubmit()}
+          onContinue={() => {
+            if (!selectedTableId) {
+              triggerHaptic('error');
+              setBanner({ type: 'err', text: 'Select a table first.' });
+              return;
+            }
+            triggerHaptic('tap');
+            setBanner(null);
+            setReviewingOrder(true);
+          }}
           count={cartSummary.count}
           totalPaise={cartSummary.totalPaise}
           styles={styles}
           shared={shared}
-          mutedColor={colors.muted}
         />
       ) : null}
     </View>
@@ -492,25 +682,17 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
 }
 
 function CartBarAnimated({
-  orderNote,
-  setOrderNote,
-  submitting,
-  onSubmit,
+  onContinue,
   count,
   totalPaise,
   styles,
   shared,
-  mutedColor,
 }: {
-  orderNote: string;
-  setOrderNote: (v: string) => void;
-  submitting: boolean;
-  onSubmit: () => void;
+  onContinue: () => void;
   count: number;
   totalPaise: number;
   styles: ReturnType<typeof createStyles>;
   shared: ReturnType<typeof useTheme>['shared'];
-  mutedColor: string;
 }) {
   const slideY = useRef(new Animated.Value(24)).current;
   const opacity = useRef(new Animated.Value(0)).current;
@@ -538,28 +720,19 @@ function CartBarAnimated({
         { opacity, transform: [{ translateY: slideY }] },
       ]}
     >
-      <TextInput
-        style={[shared.input, styles.noteInput]}
-        value={orderNote}
-        onChangeText={setOrderNote}
-        placeholder="Cooking note (e.g. less spicy, no onion)"
-        placeholderTextColor={mutedColor}
-      />
       <Pressable
-        disabled={submitting}
-        onPress={onSubmit}
+        onPress={onContinue}
         style={({ pressed }) => [
           shared.primaryBtn,
           styles.submitBtn,
+          styles.continueBtn,
           pressed && shared.pressed,
-          submitting && { opacity: 0.6 },
         ]}
       >
         <Text style={shared.primaryBtnText}>
-          {submitting
-            ? 'Sending...'
-            : `Send Order (${count}) · ${formatPaise(totalPaise)}`}
+          {`Continue (${count} ${count === 1 ? 'item' : 'items'}) · ${formatPaise(totalPaise)}`}
         </Text>
+        <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
       </Pressable>
     </Animated.View>
   );
@@ -686,4 +859,65 @@ const createStyles = (colors: ThemeColors) =>
     },
     noteInput: { minHeight: 44, paddingVertical: 8 },
     submitBtn: { backgroundColor: colors.primary },
+    continueBtn: { flexDirection: 'row', gap: 8 },
+    reviewHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      backgroundColor: colors.card,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    reviewBackBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: 10,
+      backgroundColor: colors.bg,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    reviewBackText: { fontSize: 13, fontWeight: '700', color: colors.ink },
+    reviewTitleWrap: { flex: 1, minWidth: 0 },
+    reviewTitle: { fontSize: 17, fontWeight: '800', color: colors.ink },
+    reviewSub: { fontSize: 12, fontWeight: '600', color: colors.muted },
+    reviewCountPill: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 999,
+      backgroundColor: colors.crimsonSubtle,
+    },
+    reviewCountText: { fontSize: 12, fontWeight: '800', color: colors.primary },
+    reviewList: { padding: 16, gap: 10 },
+    reviewCard: { gap: 10, paddingVertical: 12 },
+    reviewItemTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    reviewItemInfo: { flex: 1, minWidth: 0, gap: 2 },
+    reviewUnitPrice: { fontSize: 12, color: colors.muted },
+    reviewLinePrice: { fontSize: 15, fontWeight: '800', color: colors.ink },
+    reviewItemBottom: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingTop: 8,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    reviewCategoryTag: { fontSize: 12, fontWeight: '600', color: colors.muted },
+    reviewNoteCard: { gap: 8 },
+    reviewSectionLabel: { fontSize: 11, fontWeight: '800', color: colors.muted, letterSpacing: 0.5 },
+    reviewSummaryCard: { gap: 8 },
+    reviewSummaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    reviewSummaryLabel: { fontSize: 13, color: colors.muted, fontWeight: '600' },
+    reviewSummaryVal: { fontSize: 14, color: colors.ink, fontWeight: '700' },
+    reviewTotalRow: {
+      paddingTop: 8,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    reviewTotalLabel: { fontSize: 15, fontWeight: '800', color: colors.ink },
+    reviewTotalVal: { fontSize: 17, fontWeight: '800', color: colors.primary },
   });
