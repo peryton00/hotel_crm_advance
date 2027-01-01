@@ -345,9 +345,16 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
         ) : null}
 
         <ScrollView contentContainerStyle={styles.reviewList}>
-          {selectedCartItems.map(({ item, qty, linePaise }) => (
-            <View key={item.id} style={[shared.card, styles.reviewCard]}>
-              <View style={styles.reviewItemTop}>
+          <View style={[shared.card, styles.reviewItemsContainer]}>
+            <Text style={styles.reviewSectionLabel}>SELECTED DISHES</Text>
+            {selectedCartItems.map(({ item, qty, linePaise }, idx) => (
+              <View
+                key={item.id}
+                style={[
+                  styles.reviewItemRow,
+                  idx > 0 && styles.reviewItemRowBorder,
+                ]}
+              >
                 <View
                   style={[
                     styles.vegDot,
@@ -362,42 +369,38 @@ export function OrderScreen({ user, preselectedTableId }: OrderScreenProps) {
                   />
                 </View>
                 <View style={styles.reviewItemInfo}>
-                  <Text style={styles.menuName}>{item.name}</Text>
+                  <Text style={styles.reviewItemName} numberOfLines={2}>
+                    {item.name}
+                  </Text>
                   <Text style={[styles.reviewUnitPrice, shared.tabular]}>
                     {formatPaise(item.base_price_paise)} each
                   </Text>
+                </View>
+                <View style={styles.reviewStepper}>
+                  <Pressable
+                    onPress={() => adjustQty(item.id, -1)}
+                    style={({ pressed }) => [styles.reviewStepBtn, pressed && shared.pressed]}
+                  >
+                    <Text style={styles.reviewStepText}>−</Text>
+                  </Pressable>
+                  <Text style={[styles.reviewQtyText, shared.tabular]}>{qty}</Text>
+                  <Pressable
+                    onPress={() => adjustQty(item.id, 1)}
+                    style={({ pressed }) => [
+                      styles.reviewStepBtn,
+                      styles.stepAddBtn,
+                      pressed && shared.pressed,
+                    ]}
+                  >
+                    <Text style={[styles.reviewStepText, { color: '#FFFFFF' }]}>+</Text>
+                  </Pressable>
                 </View>
                 <Text style={[styles.reviewLinePrice, shared.tabular]}>
                   {formatPaise(linePaise)}
                 </Text>
               </View>
-
-              <View style={styles.reviewItemBottom}>
-                <Text style={styles.reviewCategoryTag}>
-                  {item.is_veg ? 'Veg' : 'Non-Veg'}
-                </Text>
-                <View style={styles.stepper}>
-                  <Pressable
-                    onPress={() => adjustQty(item.id, -1)}
-                    style={({ pressed }) => [styles.stepBtn, pressed && shared.pressed]}
-                  >
-                    <Text style={styles.stepBtnText}>−</Text>
-                  </Pressable>
-                  <Text style={[styles.qtyText, shared.tabular]}>{qty}</Text>
-                  <Pressable
-                    onPress={() => adjustQty(item.id, 1)}
-                    style={({ pressed }) => [
-                      styles.stepBtn,
-                      styles.stepAddBtn,
-                      pressed && shared.pressed,
-                    ]}
-                  >
-                    <Text style={[styles.stepBtnText, { color: '#FFFFFF' }]}>+</Text>
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          ))}
+            ))}
+          </View>
 
           <View style={[shared.card, styles.reviewNoteCard]}>
             <Text style={styles.reviewSectionLabel}>KITCHEN NOTE</Text>
@@ -892,21 +895,47 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.crimsonSubtle,
     },
     reviewCountText: { fontSize: 12, fontWeight: '800', color: colors.primary },
-    reviewList: { padding: 16, gap: 10 },
-    reviewCard: { gap: 10, paddingVertical: 12 },
-    reviewItemTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    reviewItemInfo: { flex: 1, minWidth: 0, gap: 2 },
-    reviewUnitPrice: { fontSize: 12, color: colors.muted },
-    reviewLinePrice: { fontSize: 15, fontWeight: '800', color: colors.ink },
-    reviewItemBottom: {
+    reviewList: { padding: 16, gap: 12 },
+    reviewItemsContainer: { gap: 4, paddingVertical: 14 },
+    reviewItemRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingTop: 8,
+      gap: 10,
+      paddingVertical: 10,
+    },
+    reviewItemRowBorder: {
       borderTopWidth: 1,
       borderTopColor: colors.border,
     },
-    reviewCategoryTag: { fontSize: 12, fontWeight: '600', color: colors.muted },
+    reviewItemInfo: { flex: 1, minWidth: 0, gap: 2 },
+    reviewItemName: { fontSize: 15, fontWeight: '600', color: colors.ink },
+    reviewUnitPrice: { fontSize: 12, color: colors.muted },
+    reviewStepper: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    reviewStepBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.bg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    reviewStepText: { fontSize: 18, fontWeight: '600', color: colors.ink },
+    reviewQtyText: {
+      fontSize: 14,
+      fontWeight: '800',
+      color: colors.ink,
+      minWidth: 20,
+      textAlign: 'center',
+    },
+    reviewLinePrice: {
+      fontSize: 14,
+      fontWeight: '800',
+      color: colors.ink,
+      minWidth: 56,
+      textAlign: 'right',
+    },
     reviewNoteCard: { gap: 8 },
     reviewSectionLabel: { fontSize: 11, fontWeight: '800', color: colors.muted, letterSpacing: 0.5 },
     reviewSummaryCard: { gap: 8 },
