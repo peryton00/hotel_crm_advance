@@ -132,6 +132,34 @@ export interface CreatedOrder {
 
 let cachedBaseUrl: string | null = null;
 let cachedToken: string | null = null;
+let sessionExpiredHandler: (() => void) | null = null;
+
+export function setSessionExpiredHandler(handler: (() => void) | null): void {
+  sessionExpiredHandler = handler;
+}
+
+function isJwtExpired(token: string): boolean {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+    const json =
+      typeof globalThis.atob === 'function'
+        ? globalThis.atob(b64 + pad)
+        : '';
+    if (!json) return false;
+    const payload = JSON.parse(json) as { exp?: number };
+    return typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now();
+  } catch {
+    return false;
+  }
+}
+
+async function expireSession(): Promise<void> {
+  await clearSession();
+  sessionExpiredHandler?.();
+}
 
 export async function getApiBaseUrl(): Promise<string> {
   if (cachedBaseUrl) return cachedBaseUrl;
@@ -191,7 +219,7 @@ export async function getSavedSession(): Promise<AuthSession | null> {
     const parsed = JSON.parse(raw) as AuthSession;
     const secureTok = await readSecureToken();
     const token = secureTok || parsed?.token;
-    if (!token || !parsed?.user?.id || !isFloorRole(parsed.user.role)) {
+    if (!token || !parsed?.user?.id || !isFloorRole(parsed.user.role) || isJwtExpired(token)) {
       await clearSession();
       return null;
     }
@@ -240,6 +268,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith('/auth/login')) {
+      await expireSession();
+    }
     const rawErr =
       (typeof json?.error === 'string' ? json.error : json?.error?.message) ||
       json?.message ||
@@ -249,6 +280,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   return (json && typeof json === 'object' && 'data' in json ? json.data : json) as T;
+}
+
+export async function verifySession(): Promise<void> {
+  await request('/auth/me');
 }
 
 export async function loginStaff(loginId: string, password: string): Promise<AuthSession> {
@@ -512,6 +547,11 @@ export function subscribeToEvents(
 
     const scheduleReconnect = () => {
       if (closed || xhr !== req) return;
+      if (req.status === 401) {
+        closed = true;
+        void expireSession();
+        return;
+      }
       onDisconnect?.();
       if (reconnectTimer) clearTimeout(reconnectTimer);
       reconnectTimer = setTimeout(() => {

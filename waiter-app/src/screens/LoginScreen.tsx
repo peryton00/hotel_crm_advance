@@ -22,10 +22,11 @@ import { ThemeColors, useTheme } from '../theme';
 import { DEFAULT_API_BASE_URL, formatLocalLanUrl } from '../utils';
 
 interface LoginScreenProps {
+  notice?: string | null;
   onSuccess: (session: AuthSession) => void;
 }
 
-export function LoginScreen({ onSuccess }: LoginScreenProps) {
+export function LoginScreen({ notice, onSuccess }: LoginScreenProps) {
   const { isDark, colors, shared, toggleTheme } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [loginId, setLoginId] = useState('');
@@ -156,9 +157,9 @@ export function LoginScreen({ onSuccess }: LoginScreenProps) {
             </View>
           </View>
 
-          {error ? (
+          {error || notice ? (
             <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{error}</Text>
+              <Text style={styles.errorText}>{error || notice}</Text>
             </View>
           ) : null}
 

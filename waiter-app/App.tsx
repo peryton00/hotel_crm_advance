@@ -21,8 +21,10 @@ import {
   listServiceRequests,
   RestaurantTable,
   setDutyStatus,
+  setSessionExpiredHandler,
   subscribeToEvents,
   updateSessionUser,
+  verifySession,
 } from './src/api';
 import { DynauraToast, DynauraToastData } from './src/components/DynauraToast';
 import {
@@ -54,6 +56,7 @@ function WaiterAppShell() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [booting, setBooting] = useState(true);
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>('alerts');
   const [showAccount, setShowAccount] = useState(false);
   const [activeAlertCount, setActiveAlertCount] = useState(0);
@@ -183,14 +186,24 @@ function WaiterAppShell() {
   }, [session, notifyServiceRequest]);
 
   useEffect(() => {
+    setSessionExpiredHandler(() => {
+      stopAttentionVibration();
+      seenAlertIdsRef.current = null;
+      setSession(null);
+      setShowAccount(false);
+      setActiveTab('alerts');
+      setSessionNotice('Your session has expired. Please sign in again.');
+    });
     void getSavedSession().then((saved) => {
       setSession(saved);
       if (saved) {
         void configureAndRegisterPush().catch(() => undefined);
+        void verifySession().catch(() => undefined);
       }
       setBooting(false);
     });
     return () => {
+      setSessionExpiredHandler(null);
       stopAttentionVibration();
     };
   }, []);
@@ -280,7 +293,10 @@ function WaiterAppShell() {
     });
     const poll = setInterval(() => void syncPendingAlerts(), 6000);
     const appSub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') void syncPendingAlerts();
+      if (nextState === 'active') {
+        void verifySession().catch(() => undefined);
+        void syncPendingAlerts();
+      }
     });
     return () => {
       unsub();
@@ -344,7 +360,13 @@ function WaiterAppShell() {
             <ActivityIndicator size="large" color={colors.ink} />
           </View>
         ) : !session ? (
-          <LoginScreen onSuccess={(next) => setSession(next)} />
+          <LoginScreen
+            notice={sessionNotice}
+            onSuccess={(next) => {
+              setSessionNotice(null);
+              setSession(next);
+            }}
+          />
         ) : (
           <View style={styles.shell}>
             <View style={styles.topBar}>
